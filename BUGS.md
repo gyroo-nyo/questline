@@ -12,10 +12,15 @@ _None._
    Checked by clicking the live app 6× open/close, single Done (1 tick), fast double Done (1 tick).
 2. **Quest titles kept a hidden `\r` from Windows line endings** (2026-11-27).
    Test: `keepsWindowsLineEndings`.
+3. **After one click on the card, your typing in other apps went to the card; Return pressed Done** (2026-11-27).
+   A clicked non-activating panel became the key window while your app stayed in front, so keystrokes
+   (and Return, Done's shortcut) went to Rook: one test ticked 3 extra quests on a vault copy.
+   Fix: `becomesKeyOnlyIfNeeded` (the panels never take the keyboard; there are no text fields) and no Return
+   shortcut on Done / Save to note. Checked live: one Done click = 1 tick, a Return afterwards = 0 ticks.
 
 ## Known limits (not bugs)
+- Hover effects on link rows and the seal's × were not checked live.
 - The report counts quests ticked through Rook, not ones you tick in Obsidian yourself.
 - Right-click menu, clicking a study link and Save to note were not clicked in testing (the test tools can't click a Dock-less app); check them by hand.
 - He lives on the menu-bar screen only. With a second display to the right of it, the tucked tab's hidden part
   sits on that display's left edge.
-- The card's red circle is the wax seal, not a close button: Later or clicking Rook closes it.

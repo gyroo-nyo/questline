@@ -62,6 +62,8 @@ final class Model: ObservableObject {
     /// When set, the card shows the end-of-day report instead of a quest.
     @Published var report: DayReport?
     @Published var reportDate = Date()
+    /// Goes up by one each time a quest is done: the seal stamps, Rook hops.
+    @Published var cheer = 0
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -70,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
     let rookSize = CGSize(width: 48, height: 100)   // rook.png (front view) is 166×344
     lazy var rookPanel = panel(size: DockView.size(rook: rookSize))
-    lazy var cardPanel = panel(size: CardView.size(links: 0))
+    lazy var cardPanel = panel(size: CGSize(width: CardView.width, height: 200))
     lazy var bubblePanel = panel(size: BubbleView.size)
     // He waits a bit before his first remark (QUESTLINE_CHATTY=1 lets him talk at once, for testing).
     var lastSpoke = ProcessInfo.processInfo.environment["QUESTLINE_CHATTY"] == "1" ? .distantPast : Date()
@@ -141,10 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = .clear
-        p.hasShadow = false
+        p.hasShadow = true   // native window shadow, follows the rounded shape
         p.level = .floating
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         p.hidesOnDeactivate = false
+        p.becomesKeyOnlyIfNeeded = true   // clicks work, but your typing never lands here (BUGS.md #3)
         return p
     }
 
@@ -196,9 +199,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         slide(out: true)
         placeCard()
         cardPanel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.cardPanel.invalidateShadow() }   // after the entrance
     }
 
-    func close() { model.cardOpen = false; model.report = nil; cardPanel.orderOut(nil); settle() }
+    func close() {
+        model.cardOpen = false   // the card plays its exit, then the panel goes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            if !self.model.cardOpen { self.cardPanel.orderOut(nil); self.model.report = nil }
+        }
+        settle()
+    }
 
     func handle(_ action: CardView.Action) {
         switch action {
@@ -220,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 if try Vault.markDone(q) {
                     logDone(q.title)
+                    model.cheer += 1
                     model.today = Vault.today(vault: vault, date: Date())
                     model.say = line(model.today.quests.isEmpty ? .doneLast : .done)
                     refreshLinks()
@@ -231,6 +242,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 model.say = "Couldn't write the note: \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// Sizes the card to what it shows (after SwiftUI has laid out the new content).
+    func fitCard() {
+        DispatchQueue.main.async {
+            guard let view = self.cardPanel.contentView else { return }
+            view.layoutSubtreeIfNeeded()
+            self.cardPanel.setContentSize(CGSize(width: CardView.width, height: view.fittingSize.height))
+            self.placeCard()
+            self.cardPanel.invalidateShadow()
         }
     }
 
@@ -269,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         slide(out: true)
         placeBubble()
         bubblePanel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.bubblePanel.invalidateShadow() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if self.bubbleToken == token { self.hideBubble() } }
     }
 
@@ -332,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let next = Study.topic(for: q.title) == .dsa ? Training.next(vault: vault) : nil
             return linkCache.visible(Study.links(for: q.title, next: next))
         } ?? []
-        cardPanel.setContentSize(CardView.size(links: model.links.count))
+        fitCard()
         placeCard()
     }
 
@@ -398,12 +421,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.links = []
         model.say = line(r.done.isEmpty ? .reportQuiet : .reportGood)
         reportOfferedFor = Self.dayKey(day)
-        cardPanel.setContentSize(CardView.reportSize(r))
+        fitCard()
         model.cardOpen = true
         hideBubble()
         slide(out: true)
         placeCard()
         cardPanel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.cardPanel.invalidateShadow() }   // after the entrance
     }
 
     func saveReport() {

@@ -44,7 +44,7 @@ public enum Study {
     // Trusted sources only. DSA leans on the weak spots (trees, graphs, heaps, DP) via the roadmaps.
     public static let catalog: [Topic: [StudyLink]] = [
         .dsa: [
-            link("NeetCode roadmap: pick the next topic", "https://neetcode.io/roadmap"),
+            link("NeetCode roadmap", "https://neetcode.io/roadmap"),
             link("Striver's A2Z sheet", "https://takeuforward.org/strivers-a2z-dsa-course/strivers-a2z-dsa-course-sheet-2"),
             link("LeetCode: Top Interview 150", "https://leetcode.com/studyplan/top-interview-150/"),
         ],
