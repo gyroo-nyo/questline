@@ -1,7 +1,7 @@
 import SwiftUI
 import QuestlineCore
 
-/// Rook himself: the concept-art cutout. Breathes, flickers rarely, glitches between windows.
+/// Rook himself: the concept-art cutout. Breathes, flickers rarely, glitches in when his tab slides out.
 struct RookView: View {
     @ObservedObject var model: Model
     let size: CGSize
@@ -62,6 +62,29 @@ struct RookView: View {
     }
 
     private func hash(_ n: Double) -> Double { let v = sin(n * 127.1 + 311.7) * 43758.5453; return v - floor(v) }
+}
+
+/// Rook's tab on the screen edge. Tucked away, only its left 4 px show: the dark edge and a thin crimson line.
+struct DockView: View {
+    @ObservedObject var model: Model
+    let rook: CGSize
+    let onTap: () -> Void
+
+    static func size(rook: CGSize) -> CGSize { CGSize(width: rook.width + 16, height: rook.height + 16) }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12)
+                .fill(Color(red: 0.086, green: 0.10, blue: 0.13))
+                .overlay(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12).stroke(Color.white.opacity(0.08)))
+            Capsule().fill(Color(red: 0.75, green: 0.15, blue: 0.24).opacity(0.85))   // the sliver you see
+                .frame(width: 2).padding(.vertical, 22).padding(.leading, 1)
+            RookView(model: model, size: rook, onTap: onTap).padding(.leading, 10)
+        }
+        .frame(width: Self.size(rook: rook).width, height: Self.size(rook: rook).height)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)   // clicking the sliver works too, not only hovering
+    }
 }
 
 /// The sealed message: the one next move and three answers.

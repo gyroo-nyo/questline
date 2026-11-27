@@ -1,6 +1,9 @@
 # Questline
 
-Rook, a crow messenger, lives on your Mac's windows and hands you the one next move from your Obsidian vault.
+Rook, a crow messenger, waits tucked into the right edge of your screen and hands you the one next move from your Obsidian vault.
+
+Only a thin crimson line shows on the edge. Move the mouse onto it (or click it) and his tab slides out; it tucks back
+2 s after you leave, unless his message or a speech bubble is open. Click Rook for the message.
 
 ```bash
 scripts/make-app.sh                          # builds Questline.app into ~/Applications and opens it

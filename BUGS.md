@@ -16,5 +16,6 @@ _None._
 ## Known limits (not bugs)
 - The report counts quests ticked through Rook, not ones you tick in Obsidian yourself.
 - Right-click menu, clicking a study link and Save to note were not clicked in testing (the test tools can't click a Dock-less app); check them by hand.
-- On a maximised window there's no room above it, so Rook stands just inside the top edge, over the page.
-- He hides in full screen and on windows smaller than ~3× his width.
+- He lives on the menu-bar screen only. With a second display to the right of it, the tucked tab's hidden part
+  sits on that display's left edge.
+- The card's red circle is the wax seal, not a close button: Later or clicking Rook closes it.

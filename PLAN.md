@@ -105,7 +105,8 @@ Every quest comes with the 2–3 best things to study from, already picked:
 ## Phases (smallest useful version first)
 
 0. ~~Draw the guide.~~ Done: Rook (concept art). Walk-cycle frames still to make.
-1. **Rook on screen + today.** DONE 2026-11-27: Rook on the front window facing you, talks on his own, card with
+1. **Rook on screen + today.** DONE 2026-11-27: Rook tucked into the right screen edge (slides out on hover/click;
+   he stood on the front window until 2026-11-27, moved off it because it got in the way), facing you, talks on his own, card with
    Done/Skip/Later from the vault, Questline.app with Quit / Open at login on right-click, end-of-day report
    (offered once after 9 pm, or right-click → End the day…; Save to note writes it into the daily note).
    Original: Kaze walks along the top of your front window and naps on

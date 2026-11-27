@@ -22,7 +22,12 @@ enum QuestlineApp {
 
 /// Borderless panels can't become key by default, so SwiftUI drops some first clicks.
 /// Becoming key here does not activate the app (it's a non-activating panel).
-final class Panel: NSPanel { override var canBecomeKey: Bool { true } }
+final class Panel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    /// AppKit pulls windows back on screen; the tucked tab must stay mostly off the edge.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { 0.22 }
+}
 final class ClickHost<V: View>: NSHostingView<V> {
     /// The right-click menu, built fresh each time so its ticks are current.
     var contextMenu: (() -> NSMenu)?
@@ -64,7 +69,7 @@ final class Model: ObservableObject {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
     let rookSize = CGSize(width: 48, height: 100)   // rook.png (front view) is 166×344
-    lazy var rookPanel = panel(size: rookSize)
+    lazy var rookPanel = panel(size: DockView.size(rook: rookSize))
     lazy var cardPanel = panel(size: CardView.size(links: 0))
     lazy var bubblePanel = panel(size: BubbleView.size)
     // He waits a bit before his first remark (QUESTLINE_CHATTY=1 lets him talk at once, for testing).
@@ -81,16 +86,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Questline")
     var cacheFile: URL { supportDir.appendingPathComponent("links.json") }
-    var lastWindowID: Int?
-    var visible = false
+    /// The tab is slid out (else only the sliver shows).
+    var isOut = false
+    var hovering = false
+    var hoverToken = 0
+    /// Always true now that he lives on the screen edge (kept for the talking guards).
+    let visible = true
     var lastDone = Date.distantPast
     let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QUESTLINE_VAULT"]
                     ?? NSHomeDirectory() + "/THE VAULT")
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        let rookHost = ClickHost(rootView: RookView(model: model, size: rookSize, onTap: { [weak self] in self?.toggleCard() }))
+        let rookHost = ClickHost(rootView: DockView(model: model, rook: rookSize, onTap: { [weak self] in self?.toggleCard() }))
         rookHost.contextMenu = { [weak self] in self?.menu() ?? NSMenu() }
         rookPanel.contentView = rookHost
+        slide(out: false, animated: false)
+        rookPanel.orderFrontRegardless()
+        // shortcut: polls the pointer (tracking areas didn't fire on this hosting view); cheap at 5×/s.
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let inside = self.rookPanel.frame.contains(NSEvent.mouseLocation)
+                if inside != self.hovering { self.hover(inside) }
+            }
+        }
+        // Screens plugged in or out, or the Dock moved: stay on the edge.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.slide(out: self.isOut, animated: false) }
+        }
+        // Switching apps is a good moment for a remark.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.remark(gap: 120) }
+        }
         cardPanel.contentView = ClickHost(rootView: CardView(model: model, act: { [weak self] in self?.handle($0) },
                                                              openLink: { [weak self] in self?.open($0) }))
         loadLinkCache()
@@ -103,9 +129,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         bubblePanel.contentView = ClickHost(rootView: BubbleView(model: model, onTap: { [weak self] in self?.bubbleTapped() }))
         doneLog = (try? Data(contentsOf: doneLogFile)).flatMap { try? JSONDecoder().decode(DoneLog.self, from: $0) } ?? DoneLog()
-        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
-            MainActor.assumeIsolated { self.tick() }
-        }
         // Every so often he says something about what you're doing.
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
             MainActor.assumeIsolated { if !self.offerReport() { self.remark(gap: 300) } }
@@ -125,63 +148,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return p
     }
 
-    // MARK: following the front window
+    // MARK: the edge tab
 
-    func tick() {
-        guard let (id, bounds) = frontWindow() else { return hide() }
-        let center = CGPoint(x: bounds.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - bounds.midY)
-        guard let primary = NSScreen.screens.first,
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? NSScreen.main,
-              let origin = Placement.rookOrigin(window: bounds, screen: screen.frame, visible: screen.visibleFrame,
-                                                primaryHeight: primary.frame.height, rook: rookSize)
-        else { return hide() }
-
-        if !visible || id != lastWindowID {
-            // New window: glitch out where he is, reappear on the new one.
-            lastWindowID = id
-            let first = !visible
-            jump(to: origin)
-            if !first { DispatchQueue.main.asyncAfter(deadline: .now() + RookView.total) { self.remark(gap: 120) } }
-        } else if model.glitchStart == nil {
-            rookPanel.setFrameOrigin(origin)   // same window moved: just follow it
-            placeCard(); placeBubble()
-        }
+    func hover(_ inside: Bool) {
+        hovering = inside
+        hoverToken += 1
+        if inside { return slide(out: true) }
+        let token = hoverToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.hoverToken == token { self.settle() } }
     }
 
-    func jump(to origin: CGPoint) {
-        let wasVisible = visible
-        visible = true
-        if model.reduceMotion || !wasVisible {
-            rookPanel.setFrameOrigin(origin)
-            rookPanel.orderFrontRegardless()
-            if !model.reduceMotion { model.glitchStart = Date().addingTimeInterval(-RookView.outTime) }   // glitch in only
+    /// Out while you're on him, his card is open or he's talking; otherwise tucked away.
+    func settle() { slide(out: hovering || model.cardOpen || bubblePanel.isVisible) }
+
+    /// Where the tab sits when slid out: the card and bubble open beside that, even mid-slide.
+    var outFrame: CGRect {
+        let v = NSScreen.screens.first?.visibleFrame ?? .zero
+        return CGRect(origin: Dock.origin(visible: v, tab: rookPanel.frame.size, out: true), size: rookPanel.frame.size)
+    }
+
+    func slide(out: Bool, animated: Bool = true) {
+        guard let screen = NSScreen.screens.first else { return }   // the menu-bar screen
+        let wasOut = isOut
+        isOut = out
+        let origin = Dock.origin(visible: screen.visibleFrame, tab: rookPanel.frame.size, out: out)
+        if out && !wasOut && !model.reduceMotion {
+            model.glitchStart = Date().addingTimeInterval(-RookView.outTime)   // glitch in as he arrives
             DispatchQueue.main.asyncAfter(deadline: .now() + RookView.total) { self.model.glitchStart = nil }
-            placeCard(); return
         }
-        model.glitchStart = Date()
-        hideBubble()
-        DispatchQueue.main.asyncAfter(deadline: .now() + RookView.outTime) {
-            self.rookPanel.setFrameOrigin(origin); self.placeCard()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + RookView.total) { self.model.glitchStart = nil }
-    }
-
-    func hide() {
-        guard visible else { return }
-        visible = false; lastWindowID = nil
-        rookPanel.orderOut(nil); cardPanel.orderOut(nil); model.cardOpen = false; hideBubble()
-    }
-
-    /// The frontmost app's top window. Bounds need no Screen Recording permission.
-    func frontWindow() -> (Int, CGRect)? {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return nil }
-        for w in list where (w[kCGWindowOwnerPID as String] as? pid_t) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
-            if let dict = w[kCGWindowBounds as String] as! CFDictionary?, let rect = CGRect(dictionaryRepresentation: dict),
-               let id = w[kCGWindowNumber as String] as? Int { return (id, rect) }
-        }
-        return nil
+        let frame = CGRect(origin: origin, size: rookPanel.frame.size)
+        // (Panel.animationResizeTime sets the speed: 0.22 s.)
+        rookPanel.setFrame(frame, display: true, animate: animated && !model.reduceMotion && wasOut != out)
     }
 
     // MARK: the card
@@ -196,11 +193,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !FileManager.default.fileExists(atPath: vault.path) { model.say = "I can't find your vault at \(vault.path)." }
         model.cardOpen = true
         hideBubble()
+        slide(out: true)
         placeCard()
         cardPanel.orderFrontRegardless()
     }
 
-    func close() { model.cardOpen = false; model.report = nil; cardPanel.orderOut(nil) }
+    func close() { model.cardOpen = false; model.report = nil; cardPanel.orderOut(nil); settle() }
 
     func handle(_ action: CardView.Action) {
         switch action {
@@ -237,8 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func placeCard() {
-        guard model.cardOpen, let screen = rookPanel.screen ?? NSScreen.main else { return }
-        let r = rookPanel.frame, size = cardPanel.frame.size, v = screen.visibleFrame
+        guard model.cardOpen, let screen = NSScreen.screens.first else { return }
+        let r = outFrame, size = cardPanel.frame.size, v = screen.visibleFrame
         var x = r.maxX + 4
         if x + size.width > v.maxX { x = r.minX - size.width - 4 }
         let y = min(max(r.maxY - size.height, v.minY), v.maxY - size.height)
@@ -268,16 +266,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bubbleOffersReport = false
         bubbleToken += 1
         let token = bubbleToken
+        slide(out: true)
         placeBubble()
         bubblePanel.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if self.bubbleToken == token { self.hideBubble() } }
     }
 
-    func hideBubble() { bubbleToken += 1; bubblePanel.orderOut(nil) }
+    func hideBubble() {
+        bubbleToken += 1
+        guard bubblePanel.isVisible else { return }
+        bubblePanel.orderOut(nil)
+        settle()
+    }
 
     func placeBubble() {
-        guard bubblePanel.isVisible || !model.bubble.isEmpty, let screen = rookPanel.screen ?? NSScreen.main else { return }
-        let r = rookPanel.frame, size = bubblePanel.frame.size, v = screen.visibleFrame
+        guard bubblePanel.isVisible || !model.bubble.isEmpty, let screen = NSScreen.screens.first else { return }
+        let r = outFrame, size = bubblePanel.frame.size, v = screen.visibleFrame
         var x = r.maxX + 2
         if x + size.width > v.maxX { x = r.minX - size.width - 2 }
         let y = min(max(r.maxY - size.height - 6, v.minY), v.maxY - size.height)
@@ -397,6 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.setContentSize(CardView.reportSize(r))
         model.cardOpen = true
         hideBubble()
+        slide(out: true)
         placeCard()
         cardPanel.orderFrontRegardless()
     }
