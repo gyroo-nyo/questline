@@ -14,5 +14,7 @@ _None._
    Test: `keepsWindowsLineEndings`.
 
 ## Known limits (not bugs)
+- The report counts quests ticked through Rook, not ones you tick in Obsidian yourself.
+- Right-click menu, clicking a study link and Save to note were not clicked in testing (the test tools can't click a Dock-less app); check them by hand.
 - On a maximised window there's no room above it, so Rook stands just inside the top edge, over the page.
 - He hides in full screen and on windows smaller than ~3× his width.

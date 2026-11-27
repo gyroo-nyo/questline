@@ -3,10 +3,24 @@
 Rook, a crow messenger, lives on your Mac's windows and hands you the one next move from your Obsidian vault.
 
 ```bash
-swift run Questline                          # uses ~/THE VAULT
+scripts/make-app.sh                          # builds Questline.app into ~/Applications and opens it
+swift run Questline                          # or run from source; uses ~/THE VAULT
 QUESTLINE_VAULT=/path/to/vault swift run Questline
 swift test                                   # all logic is in QuestlineCore and tested
 ```
 
 Quests come from today's daily note (`📓 Daily/YYYY-MM-DD.md`, section "Today's 3"), then the weekly mission in `🏠 TODAY.md`.
 **Done** ticks that exact checkbox in the note and nothing else. See PLAN.md and BUGS.md.
+
+Right-click Rook for **Show message**, **End the day…**, **Open at login** (off until you turn it on) and **Quit**. Only one Rook runs at a time.
+
+Each quest about DSA, Swift, Nova's code or CS core gets 2–3 links to study from (`Sources/QuestlineCore/Study.swift`).
+They're checked in the background at most once a day (on launch and when you open a message) (cache: `~/Library/Application Support/Questline/links.json`);
+dead ones are hidden, and links open in Zen.
+
+For testing: `QUESTLINE_CHATTY=1` lets him talk at once; `--args -showCard YES` (or `-showCard YES` after `swift run Questline`) opens the message on launch.
+
+**End of the day:** after 9 pm he offers a report once (or right-click → End the day…): what you ticked through him,
+what's left, and tomorrow's first move. **Save to note** writes it as a `## 🌙 Rook's report` section at the end of
+today's daily note (replacing an earlier one); it never creates a note. The log of what you ticked is kept for 30 days in
+`~/Library/Application Support/Questline/done-log.json`. `--args -showReport YES` opens it on launch.

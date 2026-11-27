@@ -8,7 +8,11 @@ struct RookView: View {
     let onTap: () -> Void
 
     static let outTime = 0.45, total = 1.0
-    private static let image = Bundle.module.image(forResource: "rook").map(Image.init(nsImage:)) ?? Image(systemName: "bird")
+    /// In Questline.app the art is in Contents/Resources; under `swift run` it's in SwiftPM's resource bundle.
+    /// (`Bundle.module` is only touched when the app's own copy is missing: inside the .app it would look
+    /// for a build folder.)
+    private static let image = (Bundle.main.image(forResource: "rook") ?? Bundle.module.image(forResource: "rook"))
+        .map(Image.init(nsImage:)) ?? Image(systemName: "bird")
     private let bands = 7
 
     var body: some View {
@@ -22,7 +26,6 @@ struct RookView: View {
                     ForEach(0..<bands, id: \.self) { i in slice(i, t: t, k: k) }
                 }
             }
-            .scaleEffect(x: model.faceLeft ? -1 : 1)
         }
         .frame(width: size.width, height: size.height)
         .contentShape(Rectangle())
@@ -63,11 +66,57 @@ struct RookView: View {
 
 /// The sealed message: the one next move and three answers.
 struct CardView: View {
-    enum Action { case done, skip, later }
+    enum Action { case done, skip, later, saveReport }
     @ObservedObject var model: Model
     let act: (Action) -> Void
+    let openLink: (StudyLink) -> Void
+
+    static let width: CGFloat = 280, rowHeight: CGFloat = 28
+    static func size(links: Int) -> CGSize {
+        CGSize(width: width, height: 210 + (links > 0 ? 22 + CGFloat(links) * rowHeight : 0))
+    }
+
+    /// Tall enough for the lines this report has, no empty gap.
+    static func reportSize(_ r: DayReport) -> CGSize {
+        let shown = CGFloat(min(r.done.count, 3))
+        return CGSize(width: width, height: 205 + shown * 24 + (r.done.count > 3 ? 22 : 0) - (r.left.isEmpty ? 24 : 0))
+    }
 
     var body: some View {
+        if let r = model.report { reportBody(r) } else { questBody }
+    }
+
+    private func reportBody(_ r: DayReport) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Report · " + model.reportDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                .textCase(.uppercase).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).kerning(1.2)
+            Text(r.done.isEmpty ? "Nothing ticked today" : "\(r.done.count) done today").font(.system(size: 15, weight: .semibold))
+            ForEach(Array(r.done.prefix(3).enumerated()), id: \.offset) { _, t in
+                Label(t, systemImage: "checkmark").font(.system(size: 12)).lineLimit(1).foregroundStyle(.primary.opacity(0.85))
+            }
+            if r.done.count > 3 { Text("+ \(r.done.count - 3) more").font(.system(size: 11)).foregroundStyle(.secondary) }
+            if !r.left.isEmpty { Text("\(r.left.count) left on the list").font(.system(size: 12)).foregroundStyle(.secondary) }
+            if let next = r.tomorrow {
+                Text("Tomorrow, first: \(next)").font(.system(size: 12.5, weight: .medium)).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("\"\(model.say)\"").italic().foregroundStyle(.secondary).font(.system(size: 12))
+            Spacer(minLength: 0)
+            Divider()
+            HStack(spacing: 6) {
+                Button("Save to note") { act(.saveReport) }.keyboardShortcut(.defaultAction)
+                Button("Close") { act(.later) }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .frame(width: Self.width, height: Self.reportSize(r).height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.086, green: 0.10, blue: 0.13)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.08)))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var questBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(slot.uppercased()).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).kerning(1.2)
             if let q = model.today.quests.first {
@@ -76,6 +125,25 @@ struct CardView: View {
                 Text("Today is for: \(plan)").font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
             }
             Text("\"\(model.say)\"").italic().foregroundStyle(.secondary).font(.system(size: 12))
+            if !model.links.isEmpty {
+                Text("STUDY FROM").font(.system(size: 9.5, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).kerning(1.1)
+                    .padding(.top, 2)
+                ForEach(model.links, id: \.url) { link in
+                    Button { openLink(link) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold))
+                            Text(link.title).font(.system(size: 12.5)).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: Self.rowHeight - 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color(red: 0.62, green: 0.85, blue: 1))
+                    .help(link.url.absoluteString)
+                    .accessibilityLabel("Open \(link.title)")
+                }
+            }
             Divider()
             HStack(spacing: 6) {
                 if !model.today.quests.isEmpty {
@@ -87,7 +155,7 @@ struct CardView: View {
             .controlSize(.small)
         }
         .padding(14)
-        .frame(width: 280, alignment: .leading)
+        .frame(width: Self.width, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.086, green: 0.10, blue: 0.13)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.08)))
         .overlay(alignment: .topTrailing) {   // the one red: wax seal
@@ -95,7 +163,7 @@ struct CardView: View {
                 .accessibilityHidden(true)
         }
         .environment(\.colorScheme, .dark)
-        .frame(width: 280, height: 210, alignment: .top)
+        .frame(width: Self.width, height: Self.size(links: model.links.count).height, alignment: .top)
     }
 
     private var slot: String {
@@ -105,5 +173,28 @@ struct CardView: View {
         case 17..<22: "Message · evening"
         default: "Message · night"
         }
+    }
+}
+
+/// What he says on his own: one short line beside his head. Click it to open the message.
+struct BubbleView: View {
+    static let size = CGSize(width: 260, height: 40)
+    @ObservedObject var model: Model
+    let onTap: () -> Void
+
+    var body: some View {
+        Text(model.bubble)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(Color.white.opacity(0.92))
+            .lineLimit(1)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Capsule().fill(Color(red: 0.086, green: 0.10, blue: 0.13)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.10)))
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .accessibilityLabel("Rook says: \(model.bubble)")
+            .accessibilityAddTraits(.isButton)
+            .environment(\.colorScheme, .dark)
     }
 }

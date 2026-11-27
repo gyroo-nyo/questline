@@ -61,7 +61,7 @@ skip a quest. No server needed.
 - **Learns you:** how long things really take you, and when you actually focus.
   Plans fix themselves after a couple of weeks.
 
-## Kaze finds the study material
+## Rook finds the study material
 
 Every quest comes with the 2–3 best things to study from, already picked:
 - Swift Day 7, closures: the exact Hacking with Swift page, the Swift book section,
@@ -105,11 +105,16 @@ Every quest comes with the 2–3 best things to study from, already picked:
 ## Phases (smallest useful version first)
 
 0. ~~Draw the guide.~~ Done: Rook (concept art). Walk-cycle frames still to make.
-1. **Rook on screen + today.** (started 2026-11-27: Rook on the front window, card with Done/Skip/Later from the vault; end-of-day screen not yet)
+1. **Rook on screen + today.** DONE 2026-11-27: Rook on the front window facing you, talks on his own, card with
+   Done/Skip/Later from the vault, Questline.app with Quit / Open at login on right-click, end-of-day report
+   (offered once after 9 pm, or right-click → End the day…; Save to note writes it into the daily note).
    Original: Kaze walks along the top of your front window and naps on
    the Dock. Reads your vault (TODAY, the plan, the daily note), builds today's quests,
    click him for the one next move. Done / Skip / Later. End-of-day screen.
 2. **Study links.** Every quest gets its 2–3 checked links.
+   (started 2026-11-27: trusted list for DSA, Swift, Nova code and CS core; links checked once a day in the
+   background, dead ones hidden, open in Zen; non-study quests get none. Not yet: web search for topics the
+   list doesn't cover, Claude ranking, picking by your weak spots.)
 3. **Nova link.** Objective in the notch, "what's next", "start it" opens the links,
    game/movie signals, rare Kaze × Nova banter.
 4. **Proof-based XP.** Git commits, LeetCode solves (public profile), Xcode time. Stats.
