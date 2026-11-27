@@ -113,8 +113,9 @@ Every quest comes with the 2–3 best things to study from, already picked:
    click him for the one next move. Done / Skip / Later. End-of-day screen.
 2. **Study links.** Every quest gets its 2–3 checked links.
    (started 2026-11-27: trusted list for DSA, Swift, Nova code and CS core; links checked once a day in the
-   background, dead ones hidden, open in Zen; non-study quests get none. Not yet: web search for topics the
-   list doesn't cover, Claude ranking, picking by your weak spots.)
+   background, dead ones hidden, open in Zen; non-study quests get none. DSA quests lead with your next problem
+   from the DSA Training Log: first open one in your first gap, e.g. Trees → Invert Binary Tree, plus NeetCode's
+   walkthrough. Not yet: web search for topics the list doesn't cover, Claude ranking.)
 3. **Nova link.** Objective in the notch, "what's next", "start it" opens the links,
    game/movie signals, rare Kaze × Nova banter.
 4. **Proof-based XP.** Git commits, LeetCode solves (public profile), Xcode time. Stats.

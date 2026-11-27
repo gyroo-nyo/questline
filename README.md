@@ -16,7 +16,8 @@ Right-click Rook for **Show message**, **End the day…**, **Open at login** (of
 
 Each quest about DSA, Swift, Nova's code or CS core gets 2–3 links to study from (`Sources/QuestlineCore/Study.swift`).
 They're checked in the background at most once a day (on launch and when you open a message) (cache: `~/Library/Application Support/Questline/links.json`);
-dead ones are hidden, and links open in Zen.
+dead ones are hidden, and links open in Zen. DSA quests lead with your next problem, read from
+`⚔️ DSA Training Log.md` (first ⬜ problem in the first topic of your **Gaps → do next** row).
 
 For testing: `QUESTLINE_CHATTY=1` lets him talk at once; `--args -showCard YES` (or `-showCard YES` after `swift run Questline`) opens the message on launch.
 

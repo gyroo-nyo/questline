@@ -323,7 +323,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Links for the quest on the card; resizes the card to fit them.
     func refreshLinks() {
-        model.links = model.today.quests.first.map { linkCache.visible(Study.links(for: $0.title)) } ?? []
+        model.links = model.today.quests.first.map { q in
+            // The training log is only read for DSA quests (it's re-read each time: you update it as you solve).
+            let next = Study.topic(for: q.title) == .dsa ? Training.next(vault: vault) : nil
+            return linkCache.visible(Study.links(for: q.title, next: next))
+        } ?? []
         cardPanel.setContentSize(CardView.size(links: model.links.count))
         placeCard()
     }

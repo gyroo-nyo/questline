@@ -34,6 +34,13 @@ public enum Study {
         topic(for: title).flatMap { catalog[$0] } ?? []
     }
 
+    /// Same, but a DSA quest leads with your next problem from the training log (when there is one),
+    /// then the roadmap.
+    public static func links(for title: String, next: Training.Next?) -> [StudyLink] {
+        guard topic(for: title) == .dsa, let next else { return links(for: title) }
+        return Array((Training.links(for: next) + (catalog[.dsa] ?? [])).prefix(3))
+    }
+
     // Trusted sources only. DSA leans on the weak spots (trees, graphs, heaps, DP) via the roadmaps.
     public static let catalog: [Topic: [StudyLink]] = [
         .dsa: [

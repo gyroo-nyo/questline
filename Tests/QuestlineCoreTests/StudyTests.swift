@@ -116,3 +116,13 @@ private let a = URL(string: "https://a.example/one")!, b = URL(string: "https://
     let back = try JSONDecoder().decode(LinkCache.self, from: JSONEncoder().encode(cache))
     #expect(back == cache)
 }
+
+@Test func dsaQuestLeadsWithTheNextProblem() {
+    let next = Training.Next(topic: "Trees", problem: .init(name: "Invert Binary Tree", difficulty: "Easy"))
+    let links = Study.links(for: "5 DSA problems", next: next)
+    #expect(links.count == 3)
+    #expect(links[0].title.hasPrefix("Next: Invert Binary Tree"))
+    #expect(links[2] == Study.catalog[.dsa]![0])                                  // then the roadmap
+    #expect(Study.links(for: "Swift Day 7: closures", next: next) == Study.catalog[.swift]!)   // only DSA changes
+    #expect(Study.links(for: "5 DSA problems", next: nil) == Study.catalog[.dsa]!)             // no log: as before
+}
