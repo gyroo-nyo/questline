@@ -1,0 +1,125 @@
+# Questline (working name)
+
+Your days, run like an RPG. A guide character who knows your plan tells you
+the one next thing to do, keeps it fun, and gets smarter about you over time.
+Nova, in the notch, is the guide's hands: it shows the objective and opens the stuff.
+
+**The problem:** big plans (Swift, LeetCode, internships, Student Challenge), but at
+the desk it's "what do I even do now?" and then the game or Zen wins.
+
+**The rule:** open it, see one next move, start in under 10 seconds.
+**The promise (owner, 2026-11-26):** "the only thing I have to do is study." Kaze plans,
+finds the material, and Nova opens it. Not an average app: Kaze lives on the screen.
+
+---
+
+## The two characters
+
+**The guide (new):** the brain. Plans your day, hands out quests, talks.
+Short, dry, a bit of sass. Never a motivational poster. Respects rest; only calls
+you out when you're dodging something.
+
+**Chosen: Rook** (2026-11-27), a black crow messenger in a night-blue coat and low hat, one glowing eye,
+a satchel with one red-sealed message. Mysterious, few words, argues once then lets you decide.
+Art: Gemini concept sheet, cut out per pose (design/rook-art). Sheet: design/rook-sheet.html.
+Sample: "Third video. I counted." (Kaze the fox was the first pick, replaced.)
+
+**Kaze roams.** He lives on your screen, not in a window:
+- walks along the top edge of the window you're in, sits on it, hops between windows
+- naps on the Dock when nothing's due; curls up and hides while you're gaming or in
+  full screen (never in your way)
+- click Kaze: the quest card pops out of his scarf
+- reacts: stretches when you finish a quest, side-eyes when you open YouTube mid-quest
+- click-through everywhere except Kaze himself, so he never blocks a click
+
+**Nova (existing):** the hands. Lives in the notch, never plans.
+
+## How Nova plugs in
+
+1. **Objective in the notch:** Nova shows the current quest as one line ("▶ Closures · 40 min").
+2. **"Hey Nova, what's next?":** Nova answers with the guide's pick, credited to the guide.
+3. **"Start it":** Nova opens everything for the quest (Xcode with the Swift lesson,
+   the LeetCode problem in Zen, the right note) and starts the timer.
+4. **Activity signals:** Nova already knows when you're gaming or watching (game mode,
+   movie mode). It tells Questline, so the end-of-day recap is true without you typing.
+5. **Banter, now and then:** the guide says something, Nova reacts with a face. Rare,
+   so it stays funny.
+
+Link between the two: one shared file, `~/Library/Application Support/Questline/now.json`
+(current quest, next quest, guide line), plus a `questline://` link to start, finish or
+skip a quest. No server needed.
+
+## What it does
+
+- **Day in slots:** morning, college, evening, night. Each slot gets 1–3 quests.
+- **Main quests** are your big goals (internships, Student Challenge on 28 Feb, Swift).
+  **Side quests** are the small stuff.
+- **Stats from proof, not checkboxes:** Swift XP from git commits, DSA XP from LeetCode
+  solves, Focus XP from real time in Xcode. You can't fake it, so it means something.
+- **End-of-day screen:** what you did, XP gained, tomorrow's first move.
+  Also written into your Obsidian daily note.
+- **Learns you:** how long things really take you, and when you actually focus.
+  Plans fix themselves after a couple of weeks.
+
+## Kaze finds the study material
+
+Every quest comes with the 2–3 best things to study from, already picked:
+- Swift Day 7, closures: the exact Hacking with Swift page, the Swift book section,
+  one short video, and the Playground exercise.
+- LeetCode graphs: one problem matched to your level, plus the one explainer worth reading.
+- Picks come from a trusted list first (Apple docs, Swift book, Hacking with Swift,
+  NeetCode, Striver's sheet, CS50...), then a web search when the list has nothing.
+- Every link is checked before you see it (opens, not a paywall, not a 3-hour video
+  for a 40-minute quest). Links you liked get picked more; ones you skipped, less.
+- Nova's "start it" opens them in Zen.
+
+## Bug-free, for real
+
+- All the logic (planner, vault reading, XP, link checking) lives in a Swift package
+  with tests. A change isn't done until the tests pass.
+- CI on GitHub runs the tests on every push.
+- Before calling anything done, Claude runs the app and looks at it (screenshots of
+  Kaze on screen), not only the tests.
+- Every bug found gets a test first, then the fix, so it can't come back.
+- One `BUGS.md` list. Nothing new gets built while a known bug is open.
+
+## Where the AI is
+
+- **Planner:** plain code picks the quests (deadlines, goals, time left, energy).
+  This is reliable and testable, and it doesn't make things up.
+- **Learning:** a small model that predicts how long each kind of quest takes *you*
+  and your best focus hours, from your own history. This is the real ML part.
+- **Study links:** Claude (your subscription, run in the background) searches and
+  ranks material for each quest; results are cached so the same quest doesn't search twice.
+- **The voice:** an LLM writes the guide's lines. Apple's on-device model is the
+  default (free, offline; Nova already uses it). A weekly "plan review" can use Claude
+  for the bigger thinking.
+
+## Where it runs
+
+- **Mac first:** a window plus the objective in the menu bar; Nova shows it in the notch.
+- **Phone (later):** a small page the Mac serves on home Wi-Fi with today's quests,
+  a done button, and the end-of-day screen.
+- Private: everything stays on your Mac. $0.
+
+## Phases (smallest useful version first)
+
+0. ~~Draw the guide.~~ Done: Rook (concept art). Walk-cycle frames still to make.
+1. **Rook on screen + today.** (started 2026-11-27: Rook on the front window, card with Done/Skip/Later from the vault; end-of-day screen not yet)
+   Original: Kaze walks along the top of your front window and naps on
+   the Dock. Reads your vault (TODAY, the plan, the daily note), builds today's quests,
+   click him for the one next move. Done / Skip / Later. End-of-day screen.
+2. **Study links.** Every quest gets its 2–3 checked links.
+3. **Nova link.** Objective in the notch, "what's next", "start it" opens the links,
+   game/movie signals, rare Kaze × Nova banter.
+4. **Proof-based XP.** Git commits, LeetCode solves (public profile), Xcode time. Stats.
+5. **It learns you.** Duration estimates, focus hours, which links you liked. Weekly review.
+6. **Phone page.**
+
+Left out on purpose: streaks that guilt-trip, notifications every hour, social feeds,
+badges for nothing.
+
+## Open questions
+
+- App name: keep "Questline" or let the guide's name be the app name?
+- Do you want it to plan college hours too, or only free time?

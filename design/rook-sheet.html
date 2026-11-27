@@ -1,0 +1,475 @@
+<title>Rook Character Sheet</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Rook v7: built from the approved concept art itself (cut out with macOS Vision), not redrawn.
+   Motion is restrained on purpose: breathing, a slow eye pulse, a rare flicker, and the glitch between windows. */
+:root {
+  color-scheme: dark;
+  --bg: #0a0c10;
+  --panel: #11141a;
+  --panel-2: #161a22;
+  --ink: #e4e7ee;
+  --soft: #8c93a3;
+  --line: #222734;
+  --ice: #cfe0ff;
+  --ice-dim: #7d93b5;
+  --seal: #b3262e;
+  --desk: #13161d;
+  --win: #1a1e27;
+  --bezel: #040506;
+  --display: 'Syne', 'Avenir Next', system-ui, sans-serif;
+  --body: 'IBM Plex Sans', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--body); }
+.wrap { position: relative; max-width: 68rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 3rem 5rem; display: grid; gap: 5rem; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+.tag { font: 500 .72rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ice-dim); }
+
+/* fog: the concept art's cold blue-grey haze */
+.fog { position: relative; overflow: hidden; border-radius: 16px;
+  background:
+    radial-gradient(110% 60% at 50% 105%, rgb(150 168 196 / .55), transparent 70%),
+    radial-gradient(70% 45% at 15% 80%, rgb(120 138 168 / .35), transparent 70%),
+    radial-gradient(60% 40% at 90% 70%, rgb(110 128 160 / .25), transparent 70%),
+    #05070a; }
+
+.hero { display: grid; grid-template-columns: 1fr 1.2fr; gap: 2rem; align-items: center; }
+.hero h1 { font-size: clamp(4rem, 11vw, 8rem); font-weight: 800; line-height: .9; letter-spacing: -.03em; margin: .7rem 0 1.2rem; }
+.hero .lead { font-size: 1.15rem; color: var(--soft); max-width: 29rem; }
+.stage { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1rem; }
+.stage .fog { aspect-ratio: 3 / 4; display: grid; place-items: end center; padding: 8% 10% 6%; }
+.stage .fog.close { place-items: end center; padding: 10% 4% 0; }
+
+/* a figure: the cut-out art plus its live layers */
+.fig { position: relative; width: 100%; height: 100%; }
+.fig .body { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.fig img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; display: block; }
+.fig .eye { position: absolute; width: 22%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgb(235 244 255 / .95) 0 6%, rgb(200 222 255 / .45) 16%, rgb(170 200 255 / .12) 38%, transparent 62%); mix-blend-mode: screen; }
+.fig .slice { position: absolute; inset: 0; display: none; }
+.fig .ghost { position: absolute; inset: 0; display: none; mix-blend-mode: screen; }
+.fig .ghost img { filter: brightness(0) invert(1); }
+.fig .ghost.c { opacity: .16; } .fig .ghost.c img { filter: brightness(0) invert(60%) sepia(40%) saturate(400%) hue-rotate(175deg); }
+.fig .ghost.r { opacity: .14; } .fig .ghost.r img { filter: brightness(0) invert(25%) sepia(90%) saturate(900%) hue-rotate(320deg); }
+.shard { position: absolute; width: 7%; aspect-ratio: 3 / 1; background: #0b0f17; clip-path: polygon(0 40%, 100% 0, 80% 100%); pointer-events: none; }
+
+.head { display: grid; gap: .5rem; margin-bottom: 1.5rem; max-width: 42rem; }
+.head h2 { font-size: clamp(1.7rem, 3.6vw, 2.4rem); font-weight: 800; letter-spacing: -.02em; }
+.head p { color: var(--soft); }
+
+/* desktop */
+.screen { position: relative; max-width: 100%; aspect-ratio: 16 / 9.4; border-radius: 18px; background: var(--bezel); padding: 10px; }
+.desk { position: relative; width: 100%; height: 100%; border-radius: 10px; overflow: hidden;
+  background: radial-gradient(80% 70% at 85% 0%, #1b2536 0%, transparent 60%), radial-gradient(60% 60% at 0% 100%, #141b26 0%, transparent 60%), var(--desk); }
+.menubar { position: absolute; inset: 0 0 auto; height: 22px; background: rgb(255 255 255 / .04); }
+.notch { position: absolute; top: 0; left: 50%; translate: -50% 0; height: 26px; min-width: 120px; padding: 0 10px 0 8px; background: #000; border-radius: 0 0 12px 12px; display: flex; align-items: center; gap: 8px; color: #fff3e2; font: 500 11px var(--mono); transition: min-width .6s cubic-bezier(.16,1,.3,1); z-index: 3; }
+.notch svg { width: 18px; height: 18px; flex: none; }
+.notch .obj { white-space: nowrap; overflow: hidden; max-width: 0; opacity: 0; transition: max-width .6s cubic-bezier(.16,1,.3,1), opacity .4s; }
+.desk.quest .notch { min-width: 230px; }
+.desk.quest .notch .obj { max-width: 200px; opacity: 1; }
+.window { position: absolute; background: var(--win); border-radius: 10px; box-shadow: 0 24px 50px -20px rgb(0 0 0 / .8); overflow: hidden; transition: box-shadow .4s; }
+.window.front { box-shadow: 0 0 0 1px rgb(207 224 255 / .25), 0 24px 50px -20px rgb(0 0 0 / .8); }
+#winA { left: 6%; top: 40%; width: 52%; height: 50%; }
+#winB { left: 63%; top: 30%; width: 32%; height: 44%; }
+.window .bar { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--line); font: 500 11px var(--mono); color: var(--soft); }
+.window .bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.window .bar b { margin-left: 8px; font-weight: 500; white-space: nowrap; overflow: hidden; }
+.code { padding: 12px 14px; font: 12px/1.7 var(--mono); color: var(--soft); white-space: pre; }
+.code .k { color: var(--ice-dim); } .code .s { color: #c7a77c; }
+.page { padding: 12px 14px; display: grid; gap: 8px; font-size: 12px; color: var(--soft); }
+.page b { color: var(--ink); font-size: 13px; }
+.page i { display: block; height: 7px; border-radius: 4px; background: var(--line); }
+.vid { display: none; margin: 12px; aspect-ratio: 16 / 9; border-radius: 8px; background: #07080b; place-items: center; }
+.vid i { width: 0; height: 0; border-left: 16px solid #c9d2e3; border-top: 10px solid transparent; border-bottom: 10px solid transparent; opacity: .5; }
+.window.yt .page { display: none; } .window.yt .vid { display: grid; }
+.dock { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; width: 46%; height: 30px; border-radius: 10px; background: rgb(255 255 255 / .05); }
+.roamer { position: absolute; left: 0; top: 0; width: clamp(56px, 8.5%, 92px); aspect-ratio: 322 / 336; z-index: 4; cursor: pointer; border: 0; padding: 0; background: none; }
+.roamer .fig { pointer-events: none; }
+.card { position: absolute; z-index: 5; width: 244px; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 18px 40px -18px rgb(0 0 0 / .9); font-size: 13px; transform-origin: 50% 0; transition: opacity .35s, transform .45s cubic-bezier(.16,1,.3,1); }
+.card .wax { position: absolute; top: -10px; right: 14px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #d4474e, #8e1c23 72%); box-shadow: 0 3px 8px rgb(0 0 0 / .55), inset 0 0 0 3px rgb(0 0 0 / .18); }
+.card[aria-hidden="true"] { opacity: 0; transform: translateY(-4px) scaleY(.35); pointer-events: none; }
+.card .tag { font-size: 10px; }
+.card h3 { font-size: 1.02rem; margin: .25rem 0 .15rem; }
+.card h3:empty, .card ul:empty { display: none; }
+.card .you { font: 500 11px var(--mono); color: var(--soft); margin: .2rem 0 .3rem; }
+.card .you::before { content: 'You: '; color: var(--ice-dim); }
+.card .say { color: var(--soft); font-style: italic; margin-bottom: .55rem; }
+.card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+.card li::before { content: '↗ '; color: var(--ice); }
+.opts { display: grid; gap: 2px; margin-top: .65rem; border-top: 1px solid var(--line); padding-top: .5rem; }
+.opts:empty { display: none; }
+.opts button { all: unset; box-sizing: border-box; cursor: pointer; padding: .38rem .55rem; border-radius: 8px; border-left: 2px solid transparent; font: 500 12px var(--mono); color: var(--ink); }
+.opts button::before { content: '› '; color: var(--ice-dim); }
+.opts button:hover, .opts button:focus-visible { background: rgb(207 224 255 / .08); border-left-color: var(--ice); }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+.cap { margin-top: .8rem; font-size: .9rem; color: var(--soft); }
+
+.poses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
+.pose { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: .8rem .8rem 1.1rem; display: grid; gap: .5rem; align-content: start; }
+.pose .fog { aspect-ratio: 3 / 4; padding: 10% 8% 6%; border-radius: 12px; }
+.pose h3 { font-size: 1.05rem; }
+.pose p { font-size: .86rem; color: var(--soft); }
+.pose.todo .fog { display: grid; place-items: center; text-align: center; font: 500 .75rem/1.5 var(--mono); color: var(--soft); padding: 1rem; background: repeating-linear-gradient(135deg, #0d1016 0 10px, #10141b 10px 20px); }
+
+.voice { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.voice > div { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 1.2rem 1.4rem; }
+.voice h3 { font-size: 1.05rem; margin-bottom: .7rem; }
+.voice ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .65rem; }
+.voice li { padding-left: 1.1rem; position: relative; }
+.voice .yes li::before { content: ''; position: absolute; left: 0; top: .7em; width: 8px; height: 2px; background: var(--ice); box-shadow: 0 0 6px var(--ice); }
+.voice .no li { color: var(--soft); text-decoration: line-through; text-decoration-color: rgb(207 224 255 / .35); }
+.voice .no li::before { content: '×'; position: absolute; left: 0; color: var(--ice-dim); }
+
+.swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .8rem; }
+.sw { display: grid; gap: .4rem; font: 500 .8rem var(--mono); }
+.sw i { display: block; aspect-ratio: 3 / 2; border-radius: 12px; border: 1px solid var(--line); }
+.sw small { color: var(--soft); font-weight: 400; }
+
+@media (max-width: 980px) { .poses { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 820px) {
+  .hero { grid-template-columns: 1fr; }
+  .stage { order: -1; }
+  .voice { grid-template-columns: 1fr; }
+  .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .code { font-size: 9px; }
+}
+@media (max-width: 600px) {
+  .poses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { width: 172px; padding: 8px 10px; font-size: 11px; border-radius: 10px; }
+  .card ul, .card .tag, .card h3 { display: none; } .card .say { line-height: 1.4; margin-bottom: .2rem; }
+  .opts { margin-top: .35rem; padding-top: .3rem; } .opts button { font-size: 10.5px; padding: .22rem .4rem; }
+}
+</style>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div>
+      <p class="tag">Questline · messenger</p>
+      <h1>Rook</h1>
+      <p class="lead">A black crow in a night-blue coat who carries your next move. He lives in your Mac, waits on the edges of your windows, and turns up with a sealed message when it's time: what to do, and the links to do it with. You can answer him. He'll argue once, then let you decide.</p>
+    </div>
+    <div class="stage">
+      <div class="fog"><div data-fig="hero" data-mode="still" data-seed="0"></div></div>
+      <div class="fog close"><div data-fig="closeup" data-mode="still" data-seed="2"></div></div>
+    </div>
+  </header>
+
+  <section>
+    <div class="head">
+      <p class="tag">On your screen</p>
+      <h2>He delivers. You answer.</h2>
+      <p>Rook waits on the window you're in. When it's time, he hands you the next move, sealed, and you answer him. Drift to YouTube and he glitches in right beside it. Pick a reply in his card to try it; Nova puts the quest in the notch once you start.</p>
+    </div>
+    <div class="screen">
+      <div class="desk" id="desk">
+        <div class="menubar"></div>
+        <div class="notch">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 18a12 12 0 0 1 24 0" fill="none" stroke="#ff7a1a" stroke-width="3" stroke-linecap="round"/><rect x="8" y="9.5" width="24" height="18" rx="7" fill="#f4e8d6"/><rect x="11" y="13.5" width="18" height="10" rx="4" fill="#100d0b"/><rect x="14.5" y="16" width="3" height="5" rx="1.5" fill="#fff6ea"/><rect x="22.5" y="16" width="3" height="5" rx="1.5" fill="#fff6ea"/><rect x="13" y="28.5" width="14" height="6" rx="2.6" fill="#f4e8d6"/></svg>
+          <span class="obj">▶ Closures · 40 min</span>
+        </div>
+        <div class="window front" id="winA">
+          <div class="bar"><i></i><i></i><i></i><b>Day7.playground</b></div>
+<div class="code"><span class="k">let</span> scores = [<span class="s">82</span>, <span class="s">95</span>, <span class="s">71</span>]
+<span class="k">let</span> passed = scores.filter { $0 &gt; <span class="s">75</span> }
+<span class="k">print</span>(passed)  <span class="s">// [82, 95]</span>
+
+<span class="k">func</span> greet(_ name: String) -&gt; String {
+    <span class="s">"Yo, \(name)"</span>
+}</div>
+        </div>
+        <div class="window" id="winB">
+          <div class="bar"><i></i><i></i><i></i><b id="winBTitle">Zen · Number of Islands</b></div>
+          <div class="vid"><i></i></div><div class="page"><b>200. Number of Islands</b><i style="width:90%"></i><i style="width:75%"></i><i style="width:82%"></i><i style="width:40%"></i></div>
+        </div>
+        <div class="dock"></div>
+        <button class="roamer" id="roamer" type="button" aria-label="Rook. Show the next quest"><div data-fig="profile" data-mode="still" data-seed="5" id="rk"></div></button>
+        <div class="card" id="card" aria-hidden="true" inert role="dialog" aria-label="Rook">
+          <span class="wax" aria-hidden="true"></span>
+          <p class="tag" id="cardTag">Message · evening</p>
+          <h3 id="cardTitle"></h3>
+          <p class="you" id="cardYou" hidden></p>
+          <p class="say" id="cardSay" aria-live="polite"></p>
+          <ul id="cardLinks"></ul>
+          <div class="opts" id="cardOpts"></div>
+        </div>
+      </div>
+    </div>
+    <p class="cap">Click Rook any time to ask for the next move. While you game or go full screen, he glitches out and leaves you alone.</p>
+  </section>
+
+  <section>
+    <div class="head">
+      <p class="tag">Poses</p>
+      <h2>Still, mostly</h2>
+      <p>He barely moves. He breathes, the eye burns a little brighter now and then, and once in a while he flickers like he isn't fully here. When he leaves, he comes apart.</p>
+    </div>
+    <div class="poses">
+      <article class="pose"><div class="fog"><div data-fig="hero" data-mode="still" data-seed="1"></div></div><h3>Stand</h3><p>Default. Faces you, eye lit, waiting.</p></article>
+      <article class="pose"><div class="fog"><div data-fig="profile" data-mode="still" data-seed="3"></div></div><h3>Watch</h3><p>A quest is running. Side on, patch toward you, keeping an eye on the clock.</p></article>
+      <article class="pose"><div class="fog"><div data-fig="window" data-mode="still" data-seed="6"></div></div><h3>Perch</h3><p>Nothing to say. He stands on the window edge, coat hanging, and keeps you company.</p></article>
+      <article class="pose"><div class="fog"><div data-fig="hero" data-mode="vanish" data-seed="4"></div></div><h3>Vanish</h3><p>How he leaves and arrives. Slices, a split of cold and red, then shards.</p></article>
+      <article class="pose todo"><div class="fog">Walk cycle<br>needs 6–8 frames<br>in this style</div><h3>Walk</h3><p>Not made yet. The concept has one step pose; a real walk needs a full set of frames.</p></article>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <p class="tag">Voice</p>
+      <h2>Sharp, never loud</h2>
+      <p>He has opinions and says them. Short lines, dry, sometimes cutting. He pushes back once when you dodge, then it's your call. No exclamation marks, no emoji, no cheerleading.</p>
+    </div>
+    <div class="voice">
+      <div class="yes"><h3>Rook says</h3><ul>
+        <li>"Message for you. Closures, forty minutes."</li>
+        <li>"Third video. I counted."</li>
+        <li>"Later is where plans go to die. Ten minutes. Then decide."</li>
+        <li>"You did the hard one first. Noted."</li>
+        <li>"It's 1 a.m. The plan says sleep. So do I."</li>
+      </ul></div>
+      <div class="no"><h3>Rook never says</h3><ul>
+        <li>"You got this, champ! 🚀"</li>
+        <li>"Every expert was once a beginner!"</li>
+        <li>"You've broken your 12-day streak 😢"</li>
+        <li>"Great question! Let's dive in!"</li>
+        <li>"Remember to stay hydrated!"</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <p class="tag">Colours</p>
+      <h2>Palette</h2>
+      <p>Taken from the concept art. Black feathers, a night-blue coat, one white eye, one red seal. Nova keeps the warm orange; Rook keeps the night.</p>
+    </div>
+    <div class="swatches">
+      <div class="sw"><i style="background:#050a10"></i>Feathers<small>#050A10</small></div>
+      <div class="sw"><i style="background:#141e2f"></i>Coat<small>#141E2F</small></div>
+      <div class="sw"><i style="background:#eef4ff"></i>Eye<small>#EEF4FF</small></div>
+      <div class="sw"><i style="background:#b3262e"></i>Wax seal<small>#B3262E</small></div>
+      <div class="sw"><i style="background:#96a8c4"></i>Fog<small>#96A8C4</small></div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const frac = (v) => v - Math.floor(v);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const hash = (n) => frac(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+
+  // Cut-out art (macOS Vision subject lift of the Gemini concept sheet). eye = glow position as a fraction of the image.
+  const ART = {
+    hero:    { src: 'rook-art/hero.png',    w: 166, h: 344, eye: [.2952, .1279] },
+    closeup: { src: 'rook-art/closeup.png', w: 411, h: 359, eye: [.4964, .3064], eyeSize: .14 },
+    profile: { src: 'rook-art/profile.png', w: 322, h: 336 },
+    window:  { src: 'rook-art/window.png',  w: 146, h: 297 },
+    walk:    { src: 'rook-art/walk.png',    w: 293, h: 341 },
+  };
+  const BANDS = 8;
+  // Scale each figure to fit inside its frame (whole image visible, feet at the bottom).
+  const fitLater = [];
+  function fit() {
+    for (const [slot, ratio] of fitLater) {
+      const box = slot.parentElement, cs = getComputedStyle(box);
+      const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const fw = Math.min(w, h * ratio);
+      slot.style.width = fw + 'px'; slot.style.height = fw / ratio + 'px';
+    }
+  }
+
+  function build(slot) {
+    const a = ART[slot.dataset.fig];
+    slot.classList.add('fig');
+    slot.style.aspectRatio = `${a.w} / ${a.h}`;
+    if (!slot.closest('.roamer')) fitLater.push([slot, a.w / a.h]);
+    const img = () => Object.assign(document.createElement('img'), { src: a.src, alt: '', draggable: false });
+    const body = document.createElement('div'); body.className = 'body'; body.appendChild(img());
+    let eye = null;
+    if (a.eye) {
+      eye = document.createElement('div'); eye.className = 'eye';
+      eye.style.left = a.eye[0] * 100 + '%'; eye.style.top = a.eye[1] * 100 + '%';
+      if (a.eyeSize) eye.style.width = a.eyeSize * 100 + '%';
+      body.appendChild(eye);
+    }
+    const ghosts = ['c', 'r'].map((k) => { const g = document.createElement('div'); g.className = 'ghost ' + k; g.appendChild(img()); slot.appendChild(g); return g; });
+    const bands = [];
+    for (let i = 0; i < BANDS; i++) {
+      const s = document.createElement('div'); s.className = 'slice'; s.appendChild(img());
+      s.style.clipPath = `inset(${(i / BANDS * 100).toFixed(2)}% 0 ${(100 - (i + 1) / BANDS * 100).toFixed(2)}% 0)`;
+      slot.appendChild(s); bands.push(s);
+    }
+    slot.appendChild(body);
+    const shards = [];
+    return { slot, body, eye, ghosts, bands, shards, mode: slot.dataset.mode, seed: Number(slot.dataset.seed || 0), lastBurst: -1 };
+  }
+
+  // k = 0 solid ... 1 gone. Horizontal slices jump sideways, a cold and a red ghost split apart.
+  function glitch(F, t, k) {
+    if (still) k = k < .5 ? 0 : 1;
+    const solid = k <= .001, gone = k >= .999;
+    F.body.style.display = solid ? '' : 'none';
+    F.ghosts.forEach((g) => (g.style.display = 'none'));
+    F.bands.forEach((b) => (b.style.display = solid || gone ? 'none' : 'block'));
+    if (solid || gone) return;
+    const fr = Math.floor(t * 20) + F.seed * 31, amp = 2 + Math.sin(Math.PI * k) * 14;   // % of width
+    F.bands.forEach((b, i) => {
+      const h1 = hash(i * 13.1 + fr * 1.7), h2 = hash(i * 3.3 + fr * 5.1 + 7);
+      b.style.visibility = h2 > k * .95 ? 'visible' : 'hidden';
+      const dx = h1 > .45 ? (h1 - .45) * 1.8 * amp * (hash(fr * .3 + i) > .5 ? 1 : -1) : 0;
+      b.style.transform = `translateX(${dx.toFixed(2)}%)`;
+      // colour split as thin fringes on the slice edges only (no solid ghost silhouettes)
+      const px = (1 + amp * .18).toFixed(1);
+      b.style.filter = `drop-shadow(-${px}px 0 rgb(130 180 255 / .55)) drop-shadow(${px}px 0 rgb(190 40 60 / .45))`;
+    });
+  }
+
+  // a few dark shards fly off when he leaves
+  function burst(F) {
+    if (still) return;
+    for (let i = 0; i < 9; i++) {
+      const s = document.createElement('i'); s.className = 'shard';
+      s.style.left = 35 + hash(i + F.seed) * 40 + '%'; s.style.top = 15 + hash(i * 7 + F.seed) * 55 + '%';
+      F.slot.appendChild(s);
+      const dx = 40 + hash(i * 3.1) * 120, dy = -30 - hash(i * 5.7) * 60, rot = hash(i * 9.3) * 260 - 130;
+      s.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: `translate(${dx}%, ${dy}%) rotate(${rot}deg)`, opacity: 0 }],
+        { duration: 900 + hash(i) * 500, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).onfinish = () => s.remove();
+    }
+  }
+
+  function pose(F, t, o = {}) {
+    const mode = o.mode || F.mode;
+    // breathing: about one breath every 4 s, barely there
+    const br = still ? 0 : Math.sin(t * 1.55 + F.seed) * .006;
+    F.body.style.transform = `scaleY(${1 + br}) scaleX(${1 - br * .4})`;
+    if (F.eye) {
+      const flare = Math.pow(Math.max(0, Math.sin(t * .45 + F.seed * 1.7)), 12);   // slow, rare brightening
+      F.eye.style.opacity = still ? .8 : (.55 + .12 * Math.sin(t * 1.3 + F.seed) + .35 * flare).toFixed(3);
+    }
+    let g = 0;
+    if (mode === 'vanish') {
+      const u = (t + F.seed) % 6;
+      g = u < 3 ? 0 : u < 3.5 ? (u - 3) / .5 : u < 4.6 ? 1 : u < 5.1 ? 1 - (u - 4.6) / .5 : 0;
+      const cyc = Math.floor((t + F.seed) / 6);
+      if (u > 3.35 && F.lastBurst !== cyc) { F.lastBurst = cyc; burst(F); }
+    } else if (frac(t / 11.3 + F.seed * .31) < .012) g = .12;   // rare flicker
+    if (o.glitch != null) g = o.glitch;
+    glitch(F, t, g);
+  }
+
+  const figs = [...document.querySelectorAll('[data-fig]')].map(build);
+  fit(); addEventListener('resize', fit);
+  const roam = figs.find((f) => f.slot.id === 'rk');
+
+  // ---------- conversation ----------
+  const NODES = {
+    quest: { tag: 'Message · evening', title: 'Swift Day 7: closures', say: 'Message for you. Closures, forty minutes. Then Persona, guilt-free.', links: ['Hacking with Swift: closures, part 1', 'The Swift book: Closures', 'Playground: 3 small exercises'], opts: [['Start it', 'start'], ['Later', 'later'], ['Why this?', 'why']] },
+    why: { say: 'Every SwiftUI view you write is full of them. Learn them tonight or fight them all year.', opts: [['Start it', 'start'], ['Later', 'later']] },
+    later: { say: 'Later is where plans go to die. Ten minutes. Then decide.', opts: [['Fine. Ten minutes.', 'start']] },
+    start: { say: "Good. I'll be around.", act: 'notch', end: 2.6 },
+    yt: { tag: 'Uninvited', say: 'Third video. I counted.', opts: [['Closing it', 'ytclose'], ['One more', 'ytmore']] },
+    ytclose: { say: 'Mm.', act: 'zen', end: 1.8 },
+    ytmore: { say: "Your call. The clock's still running.", act: 'zen', end: 2.8 },
+  };
+  const desk = document.getElementById('desk'), wins = [winA, winB], roamer = document.getElementById('roamer'), card = document.getElementById('card');
+  let talk = null, clock = 0;
+  function showCard(open) { card.setAttribute('aria-hidden', open ? 'false' : 'true'); card.inert = !open; }
+  function render(key, you) {
+    const n = NODES[key];
+    if (n.tag) cardTag.textContent = n.tag;
+    if (!you) { cardTitle.textContent = n.title || ''; cardLinks.innerHTML = (n.links || []).map((l) => `<li>${l}</li>`).join(''); }
+    else cardLinks.innerHTML = '';
+    cardYou.hidden = !you; cardYou.textContent = you || '';
+    cardSay.textContent = `"${n.say}"`;
+    cardOpts.innerHTML = '';
+    (n.opts || []).forEach(([label, next]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', () => choose(next, label)); cardOpts.appendChild(b);
+    });
+    if (n.act === 'notch') desk.classList.add('quest');
+    if (n.act === 'zen') setYT(false);
+    if (talk) { talk.idle = 0; talk.endAt = n.end ? clock + n.end : null; }
+    place();
+  }
+  function choose(next, label) { const hadFocus = card.contains(document.activeElement); render(next, label); if (hadFocus) (cardOpts.querySelector('button') || card).focus?.(); }
+  function openTalk(key) { talk = { endAt: null, idle: 0, hover: false }; render(key); showCard(true); }
+  card.addEventListener('pointerenter', () => talk && (talk.hover = true));
+  card.addEventListener('pointerleave', () => talk && (talk.hover = false));
+  card.addEventListener('focusin', () => talk && (talk.idle = 0));
+  function setYT(on) {
+    winB.classList.toggle('yt', on); winB.classList.toggle('front', on); winA.classList.toggle('front', !on);
+    winBTitle.textContent = on ? 'YouTube · 10 Swift tricks you NEED' : 'Zen · Number of Islands';
+  }
+
+  // ---------- desktop: he doesn't walk across, he appears ----------
+  const SCRIPT = [
+    { do: 'wait', dur: 4 },
+    { do: 'talk', node: 'quest' },
+    { do: 'wait', dur: 5 },
+    { do: 'yt' },
+    { do: 'jump', win: 1, fx: .12 },
+    { do: 'talk', node: 'yt' },
+    { do: 'wait', dur: 3 },
+    { do: 'jump', win: 0, fx: .62, reset: true },
+  ];
+  let w = 0, fx = .62, step = -1, cur = null, timer = 0, jumped = false;
+  const rect = (el) => { const r = el.getBoundingClientRect(), d = desk.getBoundingClientRect(); return { l: r.left - d.left, t: r.top - d.top, w: r.width }; };
+  // feet sit on the window's top edge (the art's feet are at the bottom of the image)
+  const spot = (i, f) => { const r = rect(wins[i]), s = roamer.offsetWidth, h = roamer.offsetHeight; return { x: r.l + f * (r.w - s), y: r.t - h + 2 }; };
+  let pos = { x: 0, y: 0 };
+  function begin(s) { cur = s; timer = 0; jumped = false; if (s.do === 'talk') openTalk(s.node); if (s.do === 'yt') setYT(true); }
+  function next() { step = (step + 1) % SCRIPT.length; begin(SCRIPT[step]); }
+  function place() {
+    const s = roamer.offsetWidth, dw = desk.clientWidth;
+    roamer.style.transform = `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px)`;
+    // face the middle of the screen
+    roam.slot.style.transform = pos.x + s / 2 > dw / 2 ? 'scaleX(-1)' : '';
+    let cl = pos.x + s * .95; if (cl + card.offsetWidth > dw - 8) cl = pos.x - card.offsetWidth + s * .05;
+    card.style.left = Math.max(8, cl) + 'px';
+    card.style.top = Math.max(30, Math.min(desk.clientHeight - card.offsetHeight - 8, pos.y - card.offsetHeight * .4)) + 'px';
+  }
+  roamer.addEventListener('click', () => { if (talk) return; if (still) { openTalk('quest'); return; } if (cur && cur.do === 'wait') begin({ do: 'talk', node: 'quest' }); });
+
+  function desktop(t, dt) {
+    if (cur.do === 'wait') { pos = spot(w, fx); pose(roam, t); if (timer > cur.dur) next(); }
+    else if (cur.do === 'talk') {
+      pos = spot(w, fx); pose(roam, t);
+      if (!talk.hover) talk.idle += dt;
+      if (talk.endAt != null && clock > talk.endAt) { talk = null; showCard(false); next(); }
+      else if (talk.endAt == null && talk.idle > 14) cardOpts.querySelector('button')?.click();
+    } else if (cur.do === 'yt') next();
+    else if (cur.do === 'jump') {
+      let k;
+      if (timer < .5) { k = timer / .5; if (timer > .3 && !cur.burst) { cur.burst = 1; burst(roam); } }
+      else if (timer < 1.1) { k = 1; if (!jumped) { jumped = true; w = cur.win; fx = cur.fx; if (cur.reset) desk.classList.remove('quest'); } }
+      else k = Math.max(0, 1 - (timer - 1.1) / .5);
+      pos = spot(w, fx); pose(roam, t, { glitch: k });
+      if (timer > 1.65) { cur.burst = 0; next(); }
+    }
+    place();
+  }
+
+  let last = 0;
+  function frame(now) {
+    const t = now / 1000, dt = Math.min(.05, (now - (last || now)) / 1000); last = now; timer += dt; clock += dt;
+    for (const F of figs) if (F !== roam) pose(F, t);
+    desktop(t, dt);
+    requestAnimationFrame(frame);
+  }
+  if (still) {
+    for (const F of figs) pose(F, 0, { mode: 'still', glitch: 0 });
+    pos = spot(0, fx); openTalk('quest');
+    addEventListener('resize', () => { pos = spot(0, fx); place(); });
+  } else { next(); requestAnimationFrame(frame); }
+})();
+</script>
