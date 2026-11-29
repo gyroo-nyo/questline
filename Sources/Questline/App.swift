@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
+import Network
 import ServiceManagement
 import SwiftUI
 import QuestlineCore
@@ -64,6 +66,8 @@ final class Model: ObservableObject {
     @Published var reportDate = Date()
     /// Goes up by one each time a quest is done: the seal stamps, Rook hops.
     @Published var cheer = 0
+    /// Your usual minutes for this kind of quest, once he's seen a few.
+    @Published var estimate: Int?
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -95,6 +99,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Always true now that he lives on the screen edge (kept for the talking guards).
     let visible = true
     var lastDone = Date.distantPast
+    // Phases 2–6: Claude's picks, the Nova link, XP, what he learns, the phone page.
+    var aiLinks: [String: [StudyLink]] = [:]
+    var asking = Set<String>()
+    var habits = Habits()
+    var activity = Activity()
+    var novaLeisure: String?
+    var lastNow: NowFile?
+    /// Skipped today, so re-reading the vault keeps them at the back.
+    var skipped: [String] = []
+    var skippedDay = ""
+    var phone: NWListener?
+    func file(_ name: String) -> URL { supportDir.appendingPathComponent(name) }
     let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QUESTLINE_VAULT"]
                     ?? NSHomeDirectory() + "/THE VAULT")
 
@@ -130,10 +146,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if !self.model.cardOpen { self.toggleCard() } }
         }
         bubblePanel.contentView = ClickHost(rootView: BubbleView(model: model, onTap: { [weak self] in self?.bubbleTapped() }))
-        doneLog = (try? Data(contentsOf: doneLogFile)).flatMap { try? JSONDecoder().decode(DoneLog.self, from: $0) } ?? DoneLog()
-        // Every so often he says something about what you're doing.
+        doneLog = load("done-log.json") ?? DoneLog()
+        aiLinks = load("ai-links.json") ?? [:]
+        habits = load("habits.json") ?? Habits()
+        activity = load("activity.json") ?? Activity()
+        model.today = readToday()
+        writeNow()
+        if UserDefaults.standard.bool(forKey: "phoneOn") { setPhone(on: true, announce: false) }
+        // Every 20 s: count Xcode/game time, keep now.json fresh for Nova, and maybe say something.
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
-            MainActor.assumeIsolated { if !self.offerReport() { self.remark(gap: 300) } }
+            MainActor.assumeIsolated { self.tick(20) }
         }
     }
 
@@ -189,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func toggleCard() {
         if model.cardOpen { return close() }
         model.report = nil
-        model.today = Vault.today(vault: vault, date: Date())   // re-read every time: you may have edited the note
+        model.today = readToday()   // re-read every time: you may have edited the note
         model.say = line(model.today.quests.isEmpty ? .empty : Lines.greeting(hour: Calendar.current.component(.hour, from: Date())))
         refreshLinks()
         checkLinks()   // no-op unless a day has passed (he may run for weeks as a login item)
@@ -219,24 +241,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             close()
             if !wasReport { speak(line(.later)) }
         case .skip:
-            guard !model.today.quests.isEmpty else { return }
-            model.today.quests.append(model.today.quests.removeFirst())
+            guard model.today.quests.count > 1 else { return }
+            let title = model.today.quests[0].title
+            if skippedDay != Self.dayKey(Date()) { skipped = []; skippedDay = Self.dayKey(Date()) }
+            skipped.removeAll { $0 == title }; skipped.append(title)
+            model.today = model.today.skipping([title])
             model.say = line(.skip)
             refreshLinks()
+            writeNow()
         case .done:
+            defer { writeNow() }
             // A fast double-click must not tick the next quest too (BUGS.md #1).
             guard Date().timeIntervalSince(lastDone) > 0.5, let q = model.today.quests.first else { return }
             lastDone = Date()
             do {
                 if try Vault.markDone(q) {
                     logDone(q.title)
+                    habits.finish(q.title, topic: Self.topicKey(q.title), at: Date()); save(habits, "habits.json")
                     model.cheer += 1
-                    model.today = Vault.today(vault: vault, date: Date())
+                    model.today = readToday()
                     model.say = line(model.today.quests.isEmpty ? .doneLast : .done)
                     refreshLinks()
                 } else {
                     model.say = "That line changed in the note. I left it alone."
-                    model.today = Vault.today(vault: vault, date: Date())
+                    model.today = readToday()
                     refreshLinks()
                 }
             } catch {
@@ -265,6 +293,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.setFrameOrigin(CGPoint(x: max(x, v.minX), y: y))
     }
 
+    // MARK: every 20 seconds
+
+    func tick(_ seconds: Double) {
+        novaLeisure = (load("nova.json") as NovaSignal?)?.active(now: Date())
+        let xcode = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.dt.Xcode"
+        if xcode || novaLeisure != nil {
+            activity.add(seconds, xcode: xcode, leisure: novaLeisure, day: Self.dayKey(Date()))
+            activity.prune(keep: Set((0..<30).map { Self.dayKey(Date().addingTimeInterval(Double(-$0) * 86400)) }))
+            save(activity, "activity.json")
+        }
+        if !model.cardOpen { model.today = readToday() }   // you may tick things in Obsidian
+        writeNow()
+        // He keeps quiet while you're gaming (Nova knows): never in your way.
+        if novaLeisure != "gaming", !offerReport() { remark(gap: 300) }
+    }
+
+    /// Today's quests from the vault, with what you skipped today at the back.
+    func readToday() -> Today {
+        Vault.today(vault: vault, date: Date()).skipping(skippedDay == Self.dayKey(Date()) ? skipped : [])
+    }
+
+    func load<T: Decodable>(_ name: String) -> T? {
+        (try? Data(contentsOf: file(name))).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    func save<T: Encodable>(_ value: T, _ name: String) {
+        try? FileManager.default.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(value).write(to: file(name), options: .atomic)
+    }
+
+    // MARK: the Nova link
+
+    /// now.json, for Nova's "what's next". Written only when it changes.
+    func writeNow() {
+        var n = NowFile(today: model.today, line: lastLine, now: Date())
+        n.updated = lastNow?.updated ?? n.updated
+        guard n != lastNow else { return }
+        n.updated = Date().timeIntervalSince1970
+        lastNow = n
+        save(n, "now.json")
+    }
+
+    /// questline://start opens the card and every study link; done/skip act on the top quest; card toggles.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "questline" {
+            if !model.cardOpen { model.today = readToday() }
+            switch url.host {
+            case "start":
+                guard let q = model.today.quests.first else { speak(line(.empty)); continue }
+                if !model.cardOpen { toggleCard() }
+                habits.start(q.title, at: Date()); save(habits, "habits.json")
+                model.links.forEach(openInBrowser)
+            case "done", "skip":
+                let wasOpen = model.cardOpen
+                handle(url.host == "done" ? .done : .skip)
+                if !wasOpen { speak(model.say) }
+            case "card": toggleCard()
+            default: break
+            }
+        }
+    }
+
     // MARK: talking
 
     /// A fresh line for the moment (never the one he just said).
@@ -276,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A remark about the app you're in, if he hasn't spoken for `gap` seconds.
     func remark(gap: TimeInterval) {
-        guard visible, model.glitchStart == nil,
+        guard visible, model.glitchStart == nil, novaLeisure != "gaming",
               Lines.shouldRemark(now: Date(), lastSpoke: lastSpoke, cardOpen: model.cardOpen, gap: gap) else { return }
         speak(line(Lines.moment(forApp: NSWorkspace.shared.frontmostApplication?.localizedName)))
     }
@@ -317,6 +407,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let m = NSMenu()
         m.addItem(withTitle: model.cardOpen ? "Hide message" : "Show message", action: #selector(menuToggleCard), keyEquivalent: "").target = self
         m.addItem(withTitle: "End the day…", action: #selector(menuReport), keyEquivalent: "").target = self
+        let ph = m.addItem(withTitle: "Phone page", action: #selector(togglePhone), keyEquivalent: "")
+        ph.target = self
+        ph.state = phone != nil ? .on : .off
         if Bundle.main.bundleIdentifier != nil {   // only a real .app can be a login item
             let login = m.addItem(withTitle: "Open at login", action: #selector(toggleLogin), keyEquivalent: "")
             login.target = self
@@ -329,6 +422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func menuToggleCard() { toggleCard() }
     @objc func menuReport() { showReport() }
+    @objc func togglePhone() { setPhone(on: phone == nil) }
     @objc func quit() { NSApp.terminate(nil) }
 
     /// Off by default. Reports what macOS actually did, not what we asked for.
@@ -351,12 +445,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Links for the quest on the card; resizes the card to fit them.
     func refreshLinks() {
         model.links = model.today.quests.first.map { q in
+            if Study.isUncovered(q.title) {
+                // Claude's checked picks when he has them; a search until then (asked in the background).
+                if aiLinks[q.title] == nil { askClaude(q.title) }
+                let picks = linkCache.visible(aiLinks[q.title] ?? [])
+                return picks.isEmpty ? Study.search(q.title) : habits.rank(picks)
+            }
             // The training log is only read for DSA quests (it's re-read each time: you update it as you solve).
             let next = Study.topic(for: q.title) == .dsa ? Training.next(vault: vault) : nil
-            return linkCache.visible(Study.links(for: q.title, next: next))
+            return habits.rank(linkCache.visible(Study.links(for: q.title, next: next)))
         } ?? []
+        model.estimate = model.today.quests.first.flatMap { habits.estimate(Self.topicKey($0.title)) }
         fitCard()
         placeCard()
+    }
+
+    static func topicKey(_ title: String) -> String { Study.topic(for: title)?.rawValue ?? "other" }
+
+    /// Asks Claude (your subscription) for the best pages for a quest the list doesn't cover, once per quest.
+    /// The answer is parsed strictly (AIPicks.parse) and link-checked before it's shown.
+    func askClaude(_ quest: String) {
+        let claude = NSHomeDirectory() + "/.local/bin/claude"
+        guard !asking.contains(quest), FileManager.default.isExecutableFile(atPath: claude) else { return }
+        asking.insert(quest)
+        let dir = supportDir, cache = linkCache
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        Task.detached {
+            let out = await Self.run(claude, ["-p", AIPicks.prompt(for: quest), "--allowedTools", "WebSearch"], cwd: dir, timeout: 150)
+            let picks = AIPicks.parse(out ?? "")
+            let checked = picks.isEmpty ? cache : await LinkCheck.run(picks.map(\.url), cache: cache, now: Date(), fetch: Self.status)
+            await MainActor.run {
+                self.asking.remove(quest)
+                guard out != nil else { return }   // Claude didn't answer (offline, timed out): ask again next time
+                self.aiLinks[quest] = picks
+                self.save(self.aiLinks, "ai-links.json")
+                self.linkCache = checked
+                self.save(checked, "links.json")
+                if self.model.cardOpen, self.model.report == nil, self.model.today.quests.first?.title == quest { self.refreshLinks() }
+            }
+        }
+    }
+
+    /// Runs a program and returns what it printed, or nil if it failed or took longer than `timeout`.
+    nonisolated static func run(_ path: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30) async -> String? {
+        await withCheckedContinuation { done in
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = args
+            p.currentDirectoryURL = cwd
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            p.standardInput = FileHandle.nullDevice
+            DispatchQueue.global().async {
+                guard (try? p.run()) != nil else { return done.resume(returning: nil) }
+                let killer = DispatchWorkItem { p.terminate() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                killer.cancel()
+                done.resume(returning: p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil)
+            }
+        }
     }
 
     func loadLinkCache() {
@@ -388,8 +537,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return (response as? HTTPURLResponse)?.statusCode
     }
 
-    /// Opens in Zen if it's installed, else the default browser.
+    /// A link clicked on the card: counts toward "links you use" and starts the quest's clock.
     func open(_ link: StudyLink) {
+        habits.click(link.url)
+        if let q = model.today.quests.first { habits.start(q.title, at: Date()) }
+        save(habits, "habits.json")
+        openInBrowser(link)
+    }
+
+    /// Opens in Zen if it's installed, else the default browser.
+    func openInBrowser(_ link: StudyLink) {
         if let zen = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "app.zen-browser.zen") {
             NSWorkspace.shared.open([link.url], withApplicationAt: zen, configuration: NSWorkspace.OpenConfiguration())
         } else {
@@ -418,6 +575,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             tomorrowPlan: Vault.today(vault: vault, date: tomorrow).dayPlan, date: day)
         model.report = r
         model.reportDate = day
+        model.report?.leisure = Activity.leisureLine(activity.days[Self.dayKey(day)])
+        model.report?.bestHour = Habits.bestHour(doneLog).map(Habits.hourText)
+        let xcode = Int((activity.days[Self.dayKey(day)]?.xcode ?? 0) / 60)
+        Task {
+            let proof = Proof(commits: await Self.commits(on: day), solves: await Self.solves(on: day), xcodeMinutes: xcode)
+            if model.report != nil, model.reportDate == day { model.report?.xp = XP.line(proof); fitCard() }
+        }
         model.links = []
         model.say = line(r.done.isEmpty ? .reportQuiet : .reportGood)
         reportOfferedFor = Self.dayKey(day)
@@ -448,6 +612,109 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         speak(line(.offerReport))
         bubbleOffersReport = true
         return true
+    }
+
+    /// Commits that day in every git repo under ~/Projects, plus Nova's (~/GYROO).
+    nonisolated static func commits(on day: Date) async -> Int {
+        let fm = FileManager.default, home = NSHomeDirectory()
+        let projects = ((try? fm.contentsOfDirectory(atPath: home + "/Projects")) ?? []).map { home + "/Projects/" + $0 } + [home + "/GYROO"]
+        let start = Calendar.current.startOfDay(for: day), end = start.addingTimeInterval(86400)
+        var hashes = Set<String>()
+        for repo in projects where fm.fileExists(atPath: repo + "/.git") {
+            let out = await run("/usr/bin/git", ["-C", repo, "log", "--all", "--no-merges", "--format=%H",
+                                                 "--since=\(Int(start.timeIntervalSince1970))", "--until=\(Int(end.timeIntervalSince1970))"])
+            hashes.formUnion((out ?? "").split(separator: "\n").map(String.init))
+        }
+        return hashes.count
+    }
+
+    /// Problems accepted on LeetCode that day, from the public profile (QUESTLINE_LEETCODE overrides the username).
+    nonisolated static func solves(on day: Date) async -> Int {
+        let user = ProcessInfo.processInfo.environment["QUESTLINE_LEETCODE"] ?? "Gyr00"
+        var req = URLRequest(url: URL(string: "https://leetcode.com/graphql")!, timeoutInterval: 12)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "query": "query($u:String!){recentAcSubmissionList(username:$u,limit:20){titleSlug timestamp}}", "variables": ["u": user]])
+        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return 0 }
+        return XP.solves(leetcode: data, on: day)
+    }
+
+    // MARK: the phone page
+
+    /// Off by default: it opens a port on your Wi-Fi. Every request needs the secret token.
+    func setPhone(on: Bool, announce: Bool = true) {
+        UserDefaults.standard.set(on, forKey: "phoneOn")
+        phone?.cancel(); phone = nil
+        guard on else { if announce { speak("Phone page off.") }; return }
+        guard let l = try? NWListener(using: .tcp, on: 7777) else { return speak("Port 7777 is busy.") }
+        l.newConnectionHandler = { c in MainActor.assumeIsolated { self.serve(c) } }
+        l.start(queue: .main)
+        phone = l
+        if announce, let u = phoneURL(path: "/qr") { NSWorkspace.shared.open(u); speak("Scan the code with your phone.") }
+    }
+
+    var phoneToken: String {
+        if let t = UserDefaults.standard.string(forKey: "phoneToken") { return t }
+        let t = String((0..<20).map { _ in "abcdefghijkmnpqrstuvwxyz23456789".randomElement()! })
+        UserDefaults.standard.set(t, forKey: "phoneToken")
+        return t
+    }
+
+    func phoneURL(path: String) -> URL? {
+        Self.lanIP().flatMap { URL(string: "http://\($0):7777\(path)?t=\(phoneToken)") }
+    }
+
+    func serve(_ c: NWConnection) {
+        c.start(queue: .main)
+        c.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+            MainActor.assumeIsolated {
+                let first = String(decoding: data ?? Data(), as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
+                var status = "200 OK", type = "text/html; charset=utf-8", body = "", extra = ""
+                switch Phone.parse(first, token: self.phoneToken) {
+                case .page:
+                    if !self.model.cardOpen { self.model.today = self.readToday() }
+                    body = Phone.page(self.model.today, token: self.phoneToken)
+                case .done:
+                    if !self.model.cardOpen { self.model.today = self.readToday() }
+                    self.handle(.done)
+                    status = "303 See Other"; extra = "Location: /?t=\(self.phoneToken)\r\n"
+                case .qr:
+                    let link = self.phoneURL(path: "/")?.absoluteString ?? ""
+                    body = "<!doctype html><meta charset=utf-8><title>Rook on your phone</title><body style='font:16px system-ui;text-align:center;padding:40px'>"
+                        + "<p>Scan with your phone (same Wi-Fi):</p><img width=260 src='data:image/png;base64,\(Self.qrPNG(link)?.base64EncodedString() ?? "")'>"
+                        + "<p style='color:#888;font-size:13px'>\(Phone.escape(link))</p>"
+                case .bad:
+                    status = "404 Not Found"; type = "text/plain"; body = "Not found"
+                }
+                let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.utf8.count)\r\nCache-Control: no-store\r\n\(extra)Connection: close\r\n\r\n"
+                c.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in c.cancel() })
+            }
+        }
+    }
+
+    /// This Mac's address on the Wi-Fi/Ethernet (first IPv4 on en*).
+    static func lanIP() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        for p in sequence(first: list, next: { $0?.pointee.ifa_next }) {
+            guard let a = p?.pointee, let addr = a.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET),
+                  String(cString: a.ifa_name).hasPrefix("en") else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                return String(cString: host)
+            }
+        }
+        return nil
+    }
+
+    static func qrPNG(_ text: String) -> Data? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(text.utf8)
+        guard let img = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(img, from: img.extent) else { return nil }
+        return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
     }
 
     func bubbleTapped() { bubbleOffersReport ? showReport() : toggleCard() }

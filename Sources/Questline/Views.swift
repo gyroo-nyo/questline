@@ -141,6 +141,9 @@ struct CardView: View {
                 Text("Tomorrow, first: \(next)").font(.system(size: 12.5, weight: .medium)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true).rise(shown, 5, still: still)
             }
+            ForEach([r.xp, r.leisure, r.bestHour.map { "Your best hour: around \($0)" }].compactMap { $0 }, id: \.self) {
+                Text($0).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Typed(text: "\"\(model.say)\"", still: still).italic().foregroundStyle(.secondary).font(.system(size: 12))
             HStack(spacing: 6) {
                 Button { act(.saveReport) } label: { Label("Save to note", systemImage: "square.and.arrow.down") }
@@ -166,6 +169,9 @@ struct CardView: View {
                 }
             }
             .rise(shown, 1, still: still)
+            if let m = model.estimate, !model.today.quests.isEmpty {
+                Label("Usually ~\(m) min for you", systemImage: "clock").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
             Typed(text: "\"\(model.say)\"", still: still).italic().foregroundStyle(.secondary).font(.system(size: 12))
                 .rise(shown, 2, still: still)
             if !model.links.isEmpty {

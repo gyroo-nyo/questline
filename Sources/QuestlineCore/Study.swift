@@ -7,8 +7,8 @@ public struct StudyLink: Codable, Equatable, Sendable {
     public init(title: String, url: URL) { (self.title, self.url) = (title, url) }
 }
 
-/// Picks the 2–3 best things to study from for a quest, from a trusted list.
-/// (A web search for quests the list doesn't cover is a later step: see PLAN.md.)
+/// Picks the 2–3 best things to study from for a quest: a trusted list first; study quests the list
+/// doesn't cover get Claude's picks (AIPicks, fetched by the app) or, until then, a search.
 public enum Study {
     public enum Topic: String, CaseIterable, Sendable { case dsa, swift, nova, csCore }
 
@@ -30,8 +30,29 @@ public enum Study {
         return words.first { $0.1.contains(where: t.contains) }?.0
     }
 
+    /// Words that make a quest a study quest even when no topic matches ("Learn Figma auto layout").
+    static let studyWords = ["learn", "study", "read", "revise", "revision", "course", "chapter", "lecture",
+                             "tutorial", "practice", "understand", "notes on"]
+
+    /// A study quest the trusted list has nothing for: gets Claude's picks or a search.
+    public static func isUncovered(_ title: String) -> Bool {
+        let t = " " + title.lowercased() + " "
+        return topic(for: title) == nil && !notStudy.contains(where: t.contains) && studyWords.contains(where: t.contains)
+    }
+
     public static func links(for title: String) -> [StudyLink] {
-        topic(for: title).flatMap { catalog[$0] } ?? []
+        topic(for: title).flatMap { catalog[$0] } ?? (isUncovered(title) ? search(title) : [])
+    }
+
+    /// A YouTube and a web search for the quest: always works, never stale.
+    public static func search(_ title: String) -> [StudyLink] {
+        func url(_ base: String, _ key: String) -> URL {
+            var c = URLComponents(string: base)!
+            c.queryItems = [URLQueryItem(name: key, value: title)]
+            return c.url!
+        }
+        return [StudyLink(title: "YouTube: \(title)", url: url("https://www.youtube.com/results", "search_query")),
+                StudyLink(title: "Search the web", url: url("https://www.google.com/search", "q"))]
     }
 
     /// Same, but a DSA quest leads with your next problem from the training log (when there is one),
@@ -66,6 +87,34 @@ public enum Study {
     ]
 
     private static func link(_ title: String, _ url: String) -> StudyLink { StudyLink(title: title, url: URL(string: url)!) }
+}
+
+// MARK: - Claude's picks
+
+/// For study quests the trusted list doesn't cover, the app asks Claude (`claude -p`, the owner's
+/// subscription, in the background) for the best pages. Its answer is untrusted text: only https
+/// links in the asked-for shape get through, and every one is link-checked before it's shown.
+public enum AIPicks {
+    public static func prompt(for quest: String) -> String {
+        """
+        I'm a 2nd-year CS student. Today's study task: "\(quest)".
+        Search the web and pick the 3 best free resources to learn it in under an hour \
+        (official docs, well-known tutorials, one short video). No paywalls, no listicles.
+        Answer with exactly 3 lines and nothing else, each: Title | https://link
+        """
+    }
+
+    public static func parse(_ text: String) -> [StudyLink] {
+        let found = text.components(separatedBy: "\n").compactMap { line -> StudyLink? in
+            let parts = line.components(separatedBy: " | ")
+            guard parts.count == 2 else { return nil }
+            let title = parts[0].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "-*•0123456789. "))
+            let raw = parts[1].trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty, title.count <= 80, let url = URL(string: raw), url.scheme == "https", url.host != nil else { return nil }
+            return StudyLink(title: title, url: url)
+        }
+        return Array(found.prefix(3))
+    }
 }
 
 // MARK: - checking links

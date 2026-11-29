@@ -24,7 +24,15 @@ public struct DayReport: Equatable, Sendable {
     public var done: [String], left: [String]
     /// The first move for tomorrow: what's left, else tomorrow's slot from the plan.
     public var tomorrow: String?
-    public init(done: [String], left: [String], tomorrow: String?) { (self.done, self.left, self.tomorrow) = (done, left, tomorrow) }
+    /// Optional extra lines: XP from proof, time gaming/watching (from Nova), your best hour.
+    public var xp: String?, leisure: String?, bestHour: String?
+    public init(done: [String], left: [String], tomorrow: String?, xp: String? = nil, leisure: String? = nil, bestHour: String? = nil) {
+        (self.done, self.left, self.tomorrow, self.xp, self.leisure, self.bestHour) = (done, left, tomorrow, xp, leisure, bestHour)
+    }
+}
+
+extension Array {
+    func appending(_ e: Element?) -> [Element] { e.map { self + [$0] } ?? self }
 }
 
 public enum Report {
@@ -42,7 +50,9 @@ public enum Report {
         [heading,
          "- Done: " + (r.done.isEmpty ? "nothing logged" : r.done.joined(separator: " · ")),
          "- Left: " + (r.left.isEmpty ? "nothing" : r.left.joined(separator: " · ")),
-         "- Tomorrow, first: " + (r.tomorrow ?? "your call")].joined(separator: "\n")
+         "- Tomorrow, first: " + (r.tomorrow ?? "your call")]
+            .appending(r.xp.map { "- XP: " + $0 }).appending(r.leisure.map { "- Off-quest: " + $0 })
+            .appending(r.bestHour.map { "- Your best hour: around " + $0 }).joined(separator: "\n")
     }
 
     /// Writes the report into that day's daily note: replaces an earlier report, else adds it at the end.

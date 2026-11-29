@@ -116,12 +116,20 @@ Every quest comes with the 2–3 best things to study from, already picked:
    (started 2026-11-27: trusted list for DSA, Swift, Nova code and CS core; links checked once a day in the
    background, dead ones hidden, open in Zen; non-study quests get none. DSA quests lead with your next problem
    from the DSA Training Log: first open one in your first gap, e.g. Trees → Invert Binary Tree, plus NeetCode's
-   walkthrough. Not yet: web search for topics the list doesn't cover, Claude ranking.)
-3. **Nova link.** Objective in the notch, "what's next", "start it" opens the links,
-   game/movie signals, rare Kaze × Nova banter.
-4. **Proof-based XP.** Git commits, LeetCode solves (public profile), Xcode time. Stats.
-5. **It learns you.** Duration estimates, focus hours, which links you liked. Weekly review.
-6. **Phone page.**
+   walkthrough.) DONE 2026-11-30: study quests the list doesn't cover ("Learn Figma auto layout") ask Claude
+   (`claude -p` + web search, in the background, once per quest, cached in ai-links.json); its answer is parsed
+   strictly and link-checked; a YouTube + web search shows until then.
+3. **Nova link.** DONE 2026-11-30: Rook writes now.json; Nova answers "what's next?" ("Rook says: …") and
+   "start it" opens questline://start (card + every study link in Zen). questline://done, skip, card work too.
+   Nova writes nova.json (gaming/watching) every 30 s; Rook stays quiet while you game and the report counts it.
+   Left out: the objective always showing in the notch, and Rook × Nova banter.
+4. **Proof-based XP.** DONE 2026-11-30, in the day report: commits that day in ~/Projects/* and ~/GYROO,
+   LeetCode solves from the public profile (Gyr00), minutes with Xcode in front. 10 / 20 / 1 XP each.
+5. **It learns you.** DONE 2026-11-30 (simple stats, no model yet): the clock starts when you open a link or
+   say "start it", stops at Done; after 3 of a kind the card says "Usually ~40 min for you". Links you open
+   more go first. The report names your best hour. Left out: the weekly Claude review.
+6. **Phone page.** DONE 2026-11-30: right-click Rook → Phone page (off by default). Opens a QR code; the phone
+   page shows the next quest with a Done button, on your Wi-Fi only, and every request needs a secret token.
 
 Left out on purpose: streaks that guilt-trip, notifications every hour, social feeds,
 badges for nothing.

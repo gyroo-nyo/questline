@@ -14,6 +14,13 @@ public struct Today: Equatable, Sendable {
     /// What this weekday is for, from the table in 🏠 TODAY (e.g. "DSA: 2 problems · 1.5 h").
     public var dayPlan: String?
     public init(quests: [Quest], dayPlan: String?) { self.quests = quests; self.dayPlan = dayPlan }
+
+    /// Quests you skipped go to the back, in the order you skipped them (kept when the vault is re-read).
+    public func skipping(_ skipped: [String]) -> Today {
+        var t = self
+        for title in skipped { if let i = t.quests.firstIndex(where: { $0.title == title }) { t.quests.append(t.quests.remove(at: i)) } }
+        return t
+    }
 }
 
 /// Reads and ticks quests in the Obsidian vault.

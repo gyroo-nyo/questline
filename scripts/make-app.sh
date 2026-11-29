@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP="$HOME/Applications/Questline.app"
-VERSION="0.2.0"
+VERSION="0.3.0"
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Questline"
@@ -32,6 +32,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>com.gyroo.questline</string>
+    <key>CFBundleURLSchemes</key><array><string>questline</string></array>
+  </dict></array>
 </dict></plist>
 PLIST
 
