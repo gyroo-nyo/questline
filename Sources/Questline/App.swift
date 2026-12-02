@@ -66,16 +66,25 @@ final class Model: ObservableObject {
     @Published var reportDate = Date()
     /// Goes up by one each time a quest is done: the seal stamps, Rook hops.
     @Published var cheer = 0
+    /// Rook's tab is slid out: he only renders then.
+    @Published var shown = false
     /// Your usual minutes for this kind of quest, once he's seen a few.
     @Published var estimate: Int?
+    /// Ticked through him today, and the hour you usually get things done (for the open dock).
+    @Published var doneToday: [String] = []
+    @Published var bestHour: String?
+    @Published var xp: String?
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
-    let rookSize = CGSize(width: 48, height: 100)   // rook.png (front view) is 166×344
-    lazy var rookPanel = panel(size: DockView.size(rook: rookSize))
+    let rookSize = CGSize(width: 72, height: 100)   // fits the 3D crow's beak, tail and hop height
+    lazy var rookPanel = panel(size: tabSize)
+    var tabSize: CGSize { DockView.size(rook: rookSize) }
+    /// Bigger while he stands on the open dock.
+    var perchedSize: CGSize { DockView.size(rook: DockView.perched(rookSize)) }
     lazy var cardPanel = panel(size: CGSize(width: CardView.width, height: 200))
     lazy var bubblePanel = panel(size: BubbleView.size)
     // He waits a bit before his first remark (QUESTLINE_CHATTY=1 lets him talk at once, for testing).
@@ -106,6 +115,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var activity = Activity()
     var novaLeisure: String?
     var lastNow: NowFile?
+    /// Visits: at most one every 20 min, and only sometimes (QUESTLINE_VISIT=1: every switch, 15 s apart, and one at launch).
+    let visitTest = ProcessInfo.processInfo.environment["QUESTLINE_VISIT"] == "1"
+    lazy var lastVisit = visitTest ? Date.distantPast : Date()
+    lazy var visitor: Visitor? = {
+        guard let url = RookView.resource("rook", "usdz"), let moves = RookView.moves, let screen = NSScreen.screens.first,
+              let v = Visitor(url: url, moves: moves, screen: screen) else { return nil }
+        v.onEnd = { [unowned self] in lastVisit = Date() }
+        return v
+    }()
     /// Skipped today, so re-reading the vault keeps them at the back.
     var skipped: [String] = []
     var skippedDay = ""
@@ -133,8 +151,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Switching apps is a good moment for a remark.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.remark(gap: 120) }
+            MainActor.assumeIsolated {
+                guard self.visitor?.busy != true else { return }   // a visit leaves by itself when you switch
+                self.remark(gap: 120)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.visitMaybe() }   // let the new window settle
+            }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.visitor?.interrupt(glitch: true) }
+        }
+        if visitTest { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.visitMaybe() } }
         cardPanel.contentView = ClickHost(rootView: CardView(model: model, act: { [weak self] in self?.handle($0) },
                                                              openLink: { [weak self] in self?.open($0) }))
         loadLinkCache()
@@ -189,22 +215,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Where the tab sits when slid out: the card and bubble open beside that, even mid-slide.
     var outFrame: CGRect {
         let v = NSScreen.screens.first?.visibleFrame ?? .zero
-        return CGRect(origin: Dock.origin(visible: v, tab: rookPanel.frame.size, out: true), size: rookPanel.frame.size)
+        return CGRect(origin: Dock.origin(visible: v, tab: tabSize, out: true), size: tabSize)
     }
 
     func slide(out: Bool, animated: Bool = true) {
         guard let screen = NSScreen.screens.first else { return }   // the menu-bar screen
+        if out, visitor?.busy == true { visitor?.interrupt(glitch: true) }   // you want his tab: the visiting Rook vanishes
         let wasOut = isOut
         isOut = out
-        let origin = Dock.origin(visible: screen.visibleFrame, tab: rookPanel.frame.size, out: out)
+        model.shown = out
+        // With the dock open he stands on its top edge instead of sitting in his tab.
+        let origin = out && model.cardOpen ? perch : Dock.origin(visible: screen.visibleFrame, tab: tabSize, out: out)
         if out && !wasOut && !model.reduceMotion {
             model.glitchStart = Date().addingTimeInterval(-RookView.outTime)   // glitch in as he arrives
             DispatchQueue.main.asyncAfter(deadline: .now() + RookView.total) { self.model.glitchStart = nil }
         }
-        let frame = CGRect(origin: origin, size: rookPanel.frame.size)
+        let frame = CGRect(origin: origin, size: out && model.cardOpen ? perchedSize : tabSize)
         // (Panel.animationResizeTime sets the speed: 0.22 s.)
-        rookPanel.setFrame(frame, display: true, animate: animated && !model.reduceMotion && wasOut != out)
+        rookPanel.setFrame(frame, display: true, animate: animated && !model.reduceMotion && rookPanel.frame != frame)
     }
+
+    /// His toes sit this far above the bottom of his (perched, 1.5×) tab panel: 8 pt margin + 13.5 pt inside his view, scaled.
+    static let feet: CGFloat = 8 + 13.5 * DockView.perchScale
+    /// Where his tab panel goes so he stands on the open dock's top edge, a little in from its left.
+    var perch: CGPoint { CGPoint(x: cardPanel.frame.minX + 12, y: cardPanel.frame.maxY - Self.feet) }
 
     // MARK: the card
 
@@ -216,10 +250,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshLinks()
         checkLinks()   // no-op unless a day has passed (he may run for weeks as a login item)
         if !FileManager.default.fileExists(atPath: vault.path) { model.say = "I can't find your vault at \(vault.path)." }
+        model.doneToday = doneLog.titles(on: Date())
+        model.bestHour = Habits.bestHour(doneLog).map(Habits.hourText)
+        model.xp = nil
+        let xcode = Int((activity.days[Self.dayKey(Date())]?.xcode ?? 0) / 60)
+        Task {
+            let proof = Proof(commits: await Self.commits(on: Date()), solves: await Self.solves(on: Date()), xcodeMinutes: xcode)
+            let x = XP.points(proof), total = x.swift + x.dsa + x.focus
+            model.xp = total > 0 ? "+\(total)" : nil
+        }
         model.cardOpen = true
         hideBubble()
-        slide(out: true)
-        placeCard()
+        placeCard()   // and he moves onto it
         cardPanel.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.cardPanel.invalidateShadow() }   // after the entrance
     }
@@ -257,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 if try Vault.markDone(q) {
                     logDone(q.title)
+                    model.doneToday = doneLog.titles(on: Date())
                     habits.finish(q.title, topic: Self.topicKey(q.title), at: Date()); save(habits, "habits.json")
                     model.cheer += 1
                     model.today = readToday()
@@ -286,11 +329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func placeCard() {
         guard model.cardOpen, let screen = NSScreen.screens.first else { return }
+        // The dock opens flush to the right edge, centred on his tab, with room above it for him to stand.
         let r = outFrame, size = cardPanel.frame.size, v = screen.visibleFrame
-        var x = r.maxX + 4
-        if x + size.width > v.maxX { x = r.minX - size.width - 4 }
-        let y = min(max(r.maxY - size.height, v.minY), v.maxY - size.height)
-        cardPanel.setFrameOrigin(CGPoint(x: max(x, v.minX), y: y))
+        let y = max(min(r.midY - size.height / 2, v.maxY - size.height - perchedSize.height + Self.feet), v.minY + 8)
+        cardPanel.setFrameOrigin(CGPoint(x: v.maxX - size.width, y: y))
+        slide(out: true)
     }
 
     // MARK: every 20 seconds
@@ -357,6 +400,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: talking
 
+    /// Maybe fly over to the window you're in. Never while you game, the card or a bubble is open, or in full screen.
+    func visitMaybe() {
+        guard let visitor, !visitor.busy, !model.reduceMotion, novaLeisure != "gaming", !model.cardOpen, !bubblePanel.isVisible,
+              !isOut, Date().timeIntervalSince(lastVisit) >= (visitTest ? 15 : 20 * 60), visitTest || Double.random(in: 0..<1) < 0.35,
+              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid(),
+              let screen = NSScreen.screens.first, let w = Visitor.frontWindow(pid: app.processIdentifier) else { return }
+        // QUESTLINE_VISIT_AT=x,y: land on that spot whatever the window (testing without moving anyone's windows).
+        let forced = ProcessInfo.processInfo.environment["QUESTLINE_VISIT_AT"].map { $0.split(separator: ",").compactMap { Double($0) } }
+            .flatMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
+        guard let perch = forced ?? Visit.perch(window: w.frame, screen: screen.frame, visible: screen.visibleFrame, bird: Visitor.bird) else {
+            if visitTest { FileHandle.standardError.write(Data("visit: no room on \(app.localizedName ?? "?") window \(w.frame)\n".utf8)) }
+            return
+        }
+        lastVisit = Date()
+        let tab = Dock.origin(visible: screen.visibleFrame, tab: tabSize, out: false)
+        visitor.start(on: w, perch: perch, from: CGPoint(x: screen.visibleFrame.maxX + 60, y: tab.y + 20))
+    }
+
     /// A fresh line for the moment (never the one he just said).
     func line(_ m: Lines.Moment) -> String {
         let l = Lines.pick(m, after: lastLine, roll: Double.random(in: 0..<1))
@@ -366,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A remark about the app you're in, if he hasn't spoken for `gap` seconds.
     func remark(gap: TimeInterval) {
-        guard visible, model.glitchStart == nil, novaLeisure != "gaming",
+        guard visible, model.glitchStart == nil, novaLeisure != "gaming", visitor?.busy != true,
               Lines.shouldRemark(now: Date(), lastSpoke: lastSpoke, cardOpen: model.cardOpen, gap: gap) else { return }
         speak(line(Lines.moment(forApp: NSWorkspace.shared.frontmostApplication?.localizedName)))
     }
@@ -588,8 +649,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fitCard()
         model.cardOpen = true
         hideBubble()
-        slide(out: true)
-        placeCard()
+        placeCard()   // and he moves onto it
         cardPanel.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.cardPanel.invalidateShadow() }   // after the entrance
     }

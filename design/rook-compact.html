@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rook · roaming size study</title>
+<style>
+  * { box-sizing:border-box; margin:0 }
+  body { background:#000; color:#E9E6E0; font:15px/1.5 -apple-system, system-ui, sans-serif; padding:40px; width:1600px }
+  .board { background:#07080B; border:1px solid #14171e; border-radius:28px; padding:56px; margin-bottom:40px }
+  .eyebrow { font-size:11px; font-weight:600; letter-spacing:.12em; color:#8A8F99; text-transform:uppercase }
+  h1 { font:700 32px/1.15 -apple-system, system-ui; margin:8px 0 10px }
+  .lede { color:#8A8F99; font-size:16px; max-width:1050px }
+  .cols { display:flex; gap:48px; margin-top:36px; align-items:flex-end }
+  .cols figure { text-align:center } .cols figcaption { color:#8A8F99; font-size:13px; margin-top:12px }
+  .glow { filter:drop-shadow(0 0 4px rgba(220,230,242,.25)) }
+  /* 1:1 desktop strip */
+  .desk { position:relative; height:330px; margin-top:32px; border-radius:14px; overflow:hidden;
+          background:radial-gradient(120% 120% at 10% 0%, #3A5178 0%, #1A2438 45%, #0A0D14 100%) }
+  .win { position:absolute; top:150px; height:200px; background:#1C1F27; border:1px solid #323846; border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,.5) }
+  .win::before { content:""; position:absolute; left:12px; top:11px; width:12px; height:12px; border-radius:50%; background:#FF5F57; box-shadow:20px 0 #FEBC2E, 40px 0 #28C840 }
+  .win b { position:absolute; top:8px; width:100%; text-align:center; font:600 13px system-ui; color:#8A8F99 }
+  .win i { position:absolute; left:20px; right:20px; top:48px; height:60px; background:repeating-linear-gradient(#2A2F3B 0 8px, transparent 8px 20px); border-radius:3px }
+  .tag { position:absolute; font-size:12px; color:#E9E6E0; background:rgba(0,0,0,.55); padding:3px 10px; border-radius:10px; top:116px }
+  .bad { color:#ff8a80 } .good { color:#9be29b }
+  ul { margin:16px 0 0 18px; color:#8A8F99 } li { margin:4px 0 } li b { color:#E9E6E0 }
+</style>
+
+<!-- Compact Rook: crow proportions, low-poly, keeps hat + glowing eye + sealed satchel -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="eyeglow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="1.4"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <symbol id="rook" viewBox="0 0 120 92">
+      <!-- tail shards -->
+      <polygon points="6,50 32,44 36,56 2,60" fill="#0B0D12"/>
+      <polygon points="8,59 34,54 32,63 3,69" fill="#121620"/>
+      <!-- body -->
+      <polygon points="28,44 52,31 73,33 82,47 74,62 50,66 31,60" fill="#10131B"/>
+      <polygon points="50,66 74,62 82,47 70,52" fill="#0B0D12"/>
+      <!-- folded wing (the coat) -->
+      <polygon points="30,46 52,34 71,37 60,52 34,57" fill="#1A2340"/><polygon points="30,46 52,34 71,37 52,38" fill="#2A3A5E"/>
+      <polygon points="34,57 60,52 52,60 28,61" fill="#141B30"/>
+      <polyline points="36,52 56,44 M40,55 60,47" stroke="#16203a" stroke-width="1"/>
+      <!-- high collar -->
+      <polygon points="66,40 63,21 75,30" fill="#1A2340"/>
+      <polygon points="63,21 75,30 70,24" fill="#2A3A5E"/>
+      <!-- head -->
+      <polygon points="70,31 76,19 88,17 95,25 91,35 78,40" fill="#0B0D12"/>
+      <polygon points="76,19 88,17 85,27" fill="#181B22"/>
+      <!-- beak -->
+      <polygon points="93,22 112,28 93,32" fill="#3A3F48"/>
+      <polygon points="93,28 112,28 93,32" fill="#262a32"/>
+      <!-- hat -->
+      <polygon points="67,18 99,14 100,17 68,21" fill="#15171C"/>
+      <polygon points="75,17 77,6 92,5 94,15" fill="#15171C"/>
+      <polygon points="76,14 94,12 94,15 75,17" fill="#0B0D12"/>
+      <!-- eye -->
+      <circle cx="86.5" cy="25" r="2.4" fill="#F4F8FF" filter="url(#eyeglow)"/>
+      <!-- satchel + seal -->
+      <line x1="58" y1="50" x2="73" y2="35" stroke="#0B0D12" stroke-width="1.6"/>
+      <polygon points="53,50 65,49 64,59 53,59" fill="#2A2B30"/>
+      <rect x="55" y="46.5" width="8" height="4" fill="#D8CFC0" transform="rotate(-8 59 48)"/>
+      <circle cx="59" cy="54" r="1.9" fill="#B3262E"/>
+      <!-- legs -->
+      <path d="M56 65 L54 80 M54 80 l-5 3 M54 80 l2 4 M54 80 l5 2 M65 63 L67 80 M67 80 l-4 3 M67 80 l3 4 M67 80 l5 1" stroke="#3A3F48" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<section class="board">
+  <div class="eyebrow">Rook · roaming size study</div>
+  <h1>Same Rook, crow-shaped: built to hop, perch and fly on your windows.</h1>
+  <p class="lede">The concept art is a tall man-shaped figure in a long coat. At desktop size that reads as a tiny person, not a bird, and a standing figure can't hop or perch naturally. The compact Rook has real crow proportions: a horizontal body, his coat becomes his folded wings, and he keeps the three marks that make him Rook: the hat, the glowing eye and the sealed satchel.</p>
+  <div class="cols">
+    <figure><img src="rook-art/hero.png" style="height:300px"><figcaption>Now · standing figure, 2:1 tall</figcaption></figure>
+    <figure><svg class="glow" width="390" height="300"><use href="#rook"/></svg><figcaption>Compact Rook · crow body, 4:3 wide</figcaption></figure>
+    <div style="max-width:420px;padding-bottom:24px">
+      <div class="eyebrow">What changes</div>
+      <ul>
+        <li><b>Body:</b> horizontal like a real crow, so a hop, a perch and a takeoff look right.</li>
+        <li><b>Coat:</b> becomes his folded wings, with the high collar kept behind the head.</li>
+        <li><b>Kept:</b> wide-brim hat, one glowing eye, satchel with the red seal.</li>
+        <li><b>Size on screen:</b> about 56 px tall, like a big app icon. He fits on a window's title bar.</li>
+        <li><b>Big moments</b> (the letter, the Nova handoff) can still show the tall art on the card.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="board">
+  <div class="eyebrow">Real size · 1 pixel = 1 pixel on your MacBook</div>
+  <h1>On a real window</h1>
+  <div class="desk">
+    <div class="win" style="left:40px;width:440px"><b>Questline.swift</b><i></i></div>
+    <img src="rook-art/hero.png" style="position:absolute;left:300px;top:42px;height:110px" class="glow">
+    <span class="tag bad" style="left:40px">Now at 110 px: a little man on the roof</span>
+
+    <div class="win" style="left:540px;width:440px"><b>Safari</b><i></i></div>
+    <img src="rook-art/hero.png" style="position:absolute;left:820px;top:96px;height:56px" class="glow">
+    <span class="tag bad" style="left:540px">Now at 56 px: details turn to mush</span>
+
+    <div class="win" style="left:1040px;width:440px"><b>Obsidian</b><i></i></div>
+    <svg class="glow" style="position:absolute;left:1300px;top:94px" width="73" height="56"><use href="#rook"/></svg>
+    <svg class="glow" style="position:absolute;left:1130px;top:40px;transform:scaleX(-1) rotate(-6deg)" width="50" height="38"><use href="#rook"/></svg>
+    <span class="tag good" style="left:1040px">Compact at 56 px: still reads as Rook</span>
+  </div>
+</section>

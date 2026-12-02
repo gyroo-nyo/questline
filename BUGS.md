@@ -24,3 +24,5 @@ _None._
 - Right-click menu, clicking a study link and Save to note were not clicked in testing (the test tools can't click a Dock-less app); check them by hand.
 - He lives on the menu-bar screen only. With a second display to the right of it, the tucked tab's hidden part
   sits on that display's left edge.
+- During a visit his look reacts to your cursor up to 0.25 s late (it rides the 4×/s window check), and the look is
+  the baked head snap: he doesn't aim at the cursor's side.

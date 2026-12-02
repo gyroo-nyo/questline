@@ -1,37 +1,44 @@
 import SwiftUI
+import SceneKit
 import QuestlineCore
 
-/// Rook himself: the concept-art cutout. Breathes, flickers rarely, glitches in when his tab slides out.
+/// Rook himself: the 3D crow, idling; he hops when a quest is done, looks at you when the card opens and
+/// glitches in when his tab slides out. Renders only while the tab is out. (Falls back to the old cutout.)
 struct RookView: View {
     @ObservedObject var model: Model
     let size: CGSize
     let onTap: () -> Void
 
     static let outTime = 0.45, total = 1.0
-    /// In Questline.app the art is in Contents/Resources; under `swift run` it's in SwiftPM's resource bundle.
+    /// In Questline.app the files are in Contents/Resources; under `swift run` they're in SwiftPM's resource bundle.
     /// (`Bundle.module` is only touched when the app's own copy is missing: inside the .app it would look
     /// for a build folder.)
+    static func resource(_ name: String, _ ext: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: ext) ?? Bundle.module.url(forResource: name, withExtension: ext)
+    }
     private static let image = (Bundle.main.image(forResource: "rook") ?? Bundle.module.image(forResource: "rook"))
         .map(Image.init(nsImage:)) ?? Image(systemName: "bird")
-    private let bands = 7
+    static let moves: Moves? = resource("rook-moves", "json").flatMap { try? Data(contentsOf: $0) }
+        .flatMap { try? JSONDecoder().decode(Moves.self, from: $0) }
+    private static let rig: (scene: SCNScene, camera: SCNNode, driver: RookDriver)? = {
+        guard let url = resource("rook", "usdz"), let moves, let made = RookScene.make(url: url) else { return nil }
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        return (made.scene, made.camera, RookDriver(moves: moves, outTime: outTime, total: total, still: still))
+    }()
 
     var body: some View {
-        TimelineView(.animation(paused: model.reduceMotion && model.glitchStart == nil)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let k = glitchAmount(at: ctx.date, t: t)
-            ZStack {
-                if k == 0 {
-                    rook.scaleEffect(x: 1, y: model.reduceMotion ? 1 : 1 + sin(t * 1.55) * 0.006, anchor: .bottom)
-                } else {
-                    ForEach(0..<bands, id: \.self) { i in slice(i, t: t, k: k) }
-                }
+        Group {
+            if let rig = Self.rig {
+                SceneHost(scene: rig.scene, camera: rig.camera, driver: rig.driver, playing: model.shown)
+                    .allowsHitTesting(false)   // clicks go to the tab, not SceneKit
+            } else {
+                Self.image.resizable().scaledToFit()
             }
         }
         .frame(width: size.width, height: size.height)
-        .keyframeAnimator(initialValue: 0.0, trigger: model.reduceMotion ? 0 : model.cheer) { v, y in v.offset(y: y) } keyframes: { _ in
-            SpringKeyframe(-7, duration: 0.16, spring: .snappy)
-            SpringKeyframe(0, duration: 0.45, spring: .bouncy)
-        }
+        .onChange(of: model.cheer) { if !model.reduceMotion { Self.rig?.driver.play("hop") } }
+        .onChange(of: model.cardOpen) { _, open in if open && !model.reduceMotion { Self.rig?.driver.play("headsnap") } }
+        .onChange(of: model.glitchStart) { _, start in Self.rig?.driver.glitch(since: start) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .accessibilityElement()
@@ -40,32 +47,67 @@ struct RookView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onTap() }
     }
+}
 
-    private var rook: some View { Self.image.resizable().frame(width: size.width, height: size.height) }
+/// Picks the scene time every frame on SceneKit's render thread: idle by default, a one-off move when asked,
+/// the glitch (out, then back in reversed) while the tab slides out.
+final class RookDriver: NSObject, SCNSceneRendererDelegate, @unchecked Sendable {
+    private let moves: Moves, outTime: Double, total: Double, still: Bool
+    private let lock = NSLock()
+    private var oneOff: (name: String, start: CFTimeInterval)?
+    private var glitchStart: CFTimeInterval?
+    private var idleStart = CACurrentMediaTime()
 
-    /// 0 = solid, 1 = gone. Out over `outTime`, back in over the rest. Otherwise a rare 1-frame flicker.
-    private func glitchAmount(at now: Date, t: Double) -> Double {
-        if let start = model.glitchStart {
-            let e = now.timeIntervalSince(start)
-            return e < Self.outTime ? e / Self.outTime : max(0, 1 - (e - Self.outTime) / (Self.total - Self.outTime))
+    init(moves: Moves, outTime: Double, total: Double, still: Bool) {
+        self.moves = moves; self.outTime = outTime; self.total = total; self.still = still
+    }
+
+    func play(_ name: String) { lock.withLock { oneOff = (name, CACurrentMediaTime()) } }
+
+    func glitch(since start: Date?) {
+        lock.withLock {
+            glitchStart = start.map { CACurrentMediaTime() - Date().timeIntervalSince($0) }
+            if start == nil { idleStart = CACurrentMediaTime() }   // back to standing: idle starts from its first frame
         }
-        return !model.reduceMotion && (t / 11.3).truncatingRemainder(dividingBy: 1) < 0.012 ? 0.12 : 0
     }
 
-    private func slice(_ i: Int, t: Double, k: Double) -> some View {
-        let frame = floor(t * 20), h = size.height / CGFloat(bands)
-        let r1 = hash(Double(i) * 13.1 + frame * 1.7), r2 = hash(Double(i) * 3.3 + frame * 5.1 + 7)
-        let amp = (2 + sin(.pi * k) * 14) / 100 * size.width
-        let dx = r1 > 0.45 ? (r1 - 0.45) * 1.8 * amp * (hash(frame * 0.3 + Double(i)) > 0.5 ? 1 : -1) : 0
-        return rook
-            .mask(alignment: .top) { Rectangle().frame(height: h).offset(y: CGFloat(i) * h) }
-            .shadow(color: Color(red: 0.5, green: 0.7, blue: 1).opacity(0.55), radius: 0, x: -1.5, y: 0)
-            .shadow(color: Color(red: 0.75, green: 0.15, blue: 0.24).opacity(0.45), radius: 0, x: 1.5, y: 0)
-            .offset(x: dx)
-            .opacity(r2 > k * 0.95 ? 1 : 0)
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime _: TimeInterval) {
+        let now = CACurrentMediaTime()
+        renderer.sceneTime = lock.withLock { time(now) }
     }
 
-    private func hash(_ n: Double) -> Double { let v = sin(n * 127.1 + 311.7) * 43758.5453; return v - floor(v) }
+    private func time(_ now: CFTimeInterval) -> Double {
+        if let g = glitchStart {   // 0 = solid, 1 = gone: out over outTime, back in over the rest
+            let e = now - g
+            return moves.time("glitch", at: e < outTime ? e / outTime : 1 - (e - outTime) / (total - outTime))
+        }
+        if let o = oneOff {
+            let e = now - o.start, len = moves.length(o.name)
+            if e < len { return moves.time(o.name, at: e / len) }
+            oneOff = nil
+            idleStart = o.start + len
+        }
+        return still ? moves.time("idle", at: 0) : moves.looping("idle", elapsed: now - idleStart)
+    }
+}
+
+/// A see-through SceneKit view at up to 120 fps; stops drawing while `playing` is off.
+struct SceneHost: NSViewRepresentable {
+    let scene: SCNScene, camera: SCNNode, driver: RookDriver
+    let playing: Bool
+
+    func makeNSView(context: Context) -> SCNView {
+        let v = SCNView(frame: .zero)
+        v.scene = scene; v.pointOfView = camera
+        v.backgroundColor = .clear; v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = 120
+        return v
+    }
+
+    func updateNSView(_ v: SCNView, context: Context) {
+        v.delegate = playing ? driver : nil   // setting scene time marks the view dirty: left attached it would redraw forever
+        v.isPlaying = playing
+        v.rendersContinuously = playing
+    }
 }
 
 /// Rook's tab on the screen edge. Tucked away, only its left 4 px show: the dark edge and a thin crimson line.
@@ -75,15 +117,23 @@ struct DockView: View {
     let onTap: () -> Void
 
     static func size(rook: CGSize) -> CGSize { CGSize(width: rook.width + 16, height: rook.height + 16) }
+    static let perchScale: CGFloat = 1.5
+    static func perched(_ rook: CGSize) -> CGSize { CGSize(width: rook.width * perchScale, height: rook.height * perchScale) }
+    /// Standing on the open dock he's drawn bigger (the panel grows to match in AppDelegate.slide).
+    private var r: CGSize { model.cardOpen && model.shown ? Self.perched(rook) : rook }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Color.clear.glass(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, style: .continuous))
-            Capsule().fill(Color(red: 0.75, green: 0.15, blue: 0.24).opacity(0.85))   // the sliver you see
-                .frame(width: 2).padding(.vertical, 22).padding(.leading, 1)
-            RookView(model: model, size: rook, onTap: onTap).padding(.leading, 10)
+            Group {   // gone while he stands on the open dock's top edge
+                Color.clear.glass(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, style: .continuous))
+                Capsule().fill(Color(red: 0.75, green: 0.15, blue: 0.24).opacity(0.85))   // the sliver you see
+                    .frame(width: 2).padding(.vertical, 22).padding(.leading, 1)
+            }
+            .opacity(model.cardOpen ? 0 : 1)
+            .animation(.easeOut(duration: 0.2), value: model.cardOpen)
+            RookView(model: model, size: r, onTap: onTap).padding(.leading, 10)
         }
-        .frame(width: Self.size(rook: rook).width, height: Self.size(rook: rook).height)
+        .frame(width: Self.size(rook: r).width, height: Self.size(rook: r).height)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)   // clicking the sliver works too, not only hovering
     }
@@ -99,7 +149,9 @@ struct CardView: View {
     @State private var shown = false
 
     /// The card measures its own height (AppDelegate.fitCard); only the width is fixed.
-    static let width: CGFloat = 280, rowHeight: CGFloat = 28
+    static let width: CGFloat = 340, rowHeight: CGFloat = 34
+    /// Flush against the screen's right edge: only the left corners are rounded.
+    static let shape = UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, style: .continuous)
 
     private var still: Bool { model.reduceMotion }
 
@@ -107,10 +159,10 @@ struct CardView: View {
         Group {
             if let r = model.report { reportBody(r) } else { questBody }
         }
-        .scaleEffect(shown || still ? 1 : 0.94, anchor: .topTrailing)
-        .offset(x: shown || still ? 0 : 10)
+        // Unfolds out of the edge thread like a coat opening; folds back faster than it opened.
+        .scaleEffect(x: shown || still ? 1 : 0.35, y: shown || still ? 1 : 0.97, anchor: .trailing)
         .opacity(shown ? 1 : 0)
-        .animation(still ? .linear(duration: 0.12) : .spring(duration: 0.38, bounce: 0.22), value: shown)
+        .animation(still ? .linear(duration: 0.12) : shown ? .spring(duration: 0.46, bounce: 0.12) : .easeIn(duration: 0.18), value: shown)
         .onChange(of: model.cardOpen, initial: true) { _, open in shown = open }
         .environment(\.colorScheme, .dark)
     }
@@ -152,63 +204,139 @@ struct CardView: View {
             }
             .rise(shown, 6, still: still)
         }
-        .padding(14)
+        .padding(20)
         .frame(width: Self.width, alignment: .topLeading)
-        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glass(Self.shape)
     }
 
     private var questBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header(slot.text, icon: slot.icon).rise(shown, 0, still: still)
-            Group {
-                if let q = model.today.quests.first {
-                    Text(q.title).font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        .id(q.title).transition(still ? .opacity : .push(from: .bottom))
-                } else if let plan = model.today.dayPlan {
-                    Text("Today is for: \(plan)").font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) {
+            // His line and where the day stands
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top, spacing: 8) {
+                    Typed(text: model.say, still: still).font(.system(size: 17, weight: .semibold))
+                    Spacer(minLength: 0)
+                    SealClose { act(.later) }
+                }
+                Text(dayLine).font(.system(size: 12)).foregroundStyle(.secondary)
+                if (1...10).contains(total) {
+                    HStack(spacing: 4) {
+                        ForEach(0..<total, id: \.self) { i in
+                            Capsule().fill(i < done ? AnyShapeStyle(.white.opacity(0.8)) : i == done ? AnyShapeStyle(Palette.crimson) : AnyShapeStyle(.white.opacity(0.12)))
+                                .frame(height: 4)
+                        }
+                    }
+                    .padding(.top, 6)
+                    .animation(still ? nil : .spring(duration: 0.4), value: done)
+                    .accessibilityHidden(true)
                 }
             }
-            .rise(shown, 1, still: still)
-            if let m = model.estimate, !model.today.quests.isEmpty {
-                Label("Usually ~\(m) min for you", systemImage: "clock").font(.system(size: 11)).foregroundStyle(.secondary)
+            .rise(shown, 0, still: still)
+            nextMove.rise(shown, 1, still: still)
+            rest.rise(shown, 2, still: still)
+            footer.rise(shown, 3, still: still)
+        }
+        .padding(20)
+        .frame(width: Self.width, alignment: .topLeading)
+        .glass(Self.shape)
+    }
+
+    /// The one next move: the quest, where to study it, and the three answers.
+    private var nextMove: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Group {
+                if let q = model.today.quests.first {
+                    Text(q.title).font(.system(size: 19, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        .id(q.title).transition(still ? .opacity : .push(from: .bottom))
+                } else if let plan = model.today.dayPlan {
+                    Text("Today is for: \(plan)").font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Nothing left on the list.").font(.system(size: 16, weight: .semibold))
+                }
             }
-            Typed(text: "\"\(model.say)\"", still: still).italic().foregroundStyle(.secondary).font(.system(size: 12))
-                .rise(shown, 2, still: still)
+            if let m = model.estimate, !model.today.quests.isEmpty {
+                Label("Usually ~\(m) min for you", systemImage: "clock").font(.system(size: 12)).foregroundStyle(.secondary)
+            }
             if !model.links.isEmpty {
-                Text("STUDY FROM").font(.system(size: 9.5, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).kerning(1.1)
-                    .padding(.top, 2).rise(shown, 3, still: still)
                 VStack(spacing: 2) {
                     ForEach(Array(model.links.enumerated()), id: \.element.url) { i, link in
-                        LinkRow(link: link, height: Self.rowHeight - 2) { openLink(link) }.rise(shown, 4 + i, still: still)
+                        LinkRow(link: link, height: Self.rowHeight) { openLink(link) }.rise(shown, 2 + i, still: still)
                     }
                 }
                 .padding(.horizontal, -6)
             }
             HStack(spacing: 6) {
                 if !model.today.quests.isEmpty {
-                    Button { act(.done) } label: { Label("Done", systemImage: "checkmark") }
+                    Button { act(.done) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
                         .buttonStyle(Pill(prominent: true))
-                    Button("Skip") { act(.skip) }.buttonStyle(Pill()).disabled(model.today.quests.count < 2)
                 }
                 Button("Later") { act(.later) }.buttonStyle(Pill())
+                if !model.today.quests.isEmpty {
+                    Button("Skip") { act(.skip) }.buttonStyle(Pill()).disabled(model.today.quests.count < 2)
+                }
             }
-            .rise(shown, 7, still: still)
+            .padding(.top, 2)
         }
         .padding(14)
-        .padding(.top, 2).padding(.bottom, -2)
-        .frame(width: Self.width, alignment: .topLeading)
-        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay { if !still { SealStamp(trigger: model.cheer) } }
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.07), lineWidth: 1))
+        .overlay(alignment: .topTrailing) { if !still { SealStamp(trigger: model.cheer).offset(x: -4, y: -16) } }
         .animation(still ? nil : .spring(duration: 0.42, bounce: 0.15), value: model.today.quests.first?.title)
     }
 
-    private var slot: (text: String, icon: String) {
-        switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<12: ("Message · morning", "sunrise.fill")
-        case 12..<17: ("Message · afternoon", "sun.max.fill")
-        case 17..<22: ("Message · evening", "sunset.fill")
-        default: ("Message · night", "moon.stars.fill")
+    /// The rest of today: what you ticked through him (struck through), then what's still waiting.
+    @ViewBuilder private var rest: some View {
+        let waiting = Array(model.today.quests.dropFirst())
+        if !waiting.isEmpty || !model.doneToday.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Rest of today").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                ForEach(Array(model.doneToday.suffix(2).enumerated()), id: \.offset) { _, t in row(t, done: true) }
+                ForEach(Array(waiting.prefix(4).enumerated()), id: \.offset) { _, q in row(q.title, done: false) }
+                if waiting.count > 4 {
+                    Text("+ \(waiting.count - 4) more").font(.system(size: 12)).foregroundStyle(.secondary).padding(.leading, 12)
+                }
+            }
         }
+    }
+
+    private func row(_ title: String, done: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: done ? "checkmark" : "circle").font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(done ? AnyShapeStyle(Palette.ember) : AnyShapeStyle(.white.opacity(0.3)))
+            Text(title).font(.system(size: 13)).lineLimit(1).strikethrough(done)
+                .foregroundStyle(.white.opacity(done ? 0.45 : 0.88))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(done ? 0 : 0.035)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(done ? "Done: \(title)" : title)
+    }
+
+    private var footer: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 24) {
+            stat("\(done)", "done today")
+            if let h = model.bestHour { stat(h, "your best hour") }
+            if let x = model.xp { stat(x, "XP from proof") }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 12)
+        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.system(size: 15, weight: .semibold)).contentTransition(.numericText())
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var done: Int { model.doneToday.count }
+    private var total: Int { done + model.today.quests.count }
+    private var dayLine: String {
+        let day = Date().formatted(.dateTime.weekday(.wide))
+        return total == 0 ? day : "\(day), \(done) of \(total) done"
     }
 }
 
@@ -363,7 +491,7 @@ struct Pill: ButtonStyle {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
             .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 12).frame(height: 26)
+            .padding(.horizontal, 14).frame(height: 30)
             .background(Capsule().fill(prominent
                 ? AnyShapeStyle(LinearGradient(colors: [Palette.ember, Palette.crimson], startPoint: .top, endPoint: .bottom))
                 : AnyShapeStyle(Color.white.opacity(configuration.isPressed ? 0.16 : 0.10))))
