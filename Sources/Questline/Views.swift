@@ -248,10 +248,12 @@ struct CardView: View {
                 if let q = model.today.quests.first {
                     Text(q.title).font(.system(size: 19, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                         .id(q.title).transition(still ? .opacity : .push(from: .bottom))
-                } else if let plan = model.today.dayPlan {
-                    Text("Today is for: \(plan)").font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Nothing left on the list.").font(.system(size: 16, weight: .semibold))
+                    Text(done > 0 ? "All done today." : "Nothing on the list today.").font(.system(size: 16, weight: .semibold))
+                    if let plan = model.today.dayPlan {
+                        Text("Today was for: \(plan)").font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if let m = model.estimate, !model.today.quests.isEmpty {
@@ -270,7 +272,7 @@ struct CardView: View {
                     Button { act(.done) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
                         .buttonStyle(Pill(prominent: true))
                 }
-                Button("Later") { act(.later) }.buttonStyle(Pill())
+                Button(model.today.quests.isEmpty ? "Close" : "Later") { act(.later) }.buttonStyle(Pill())
                 if !model.today.quests.isEmpty {
                     Button("Skip") { act(.skip) }.buttonStyle(Pill()).disabled(model.today.quests.count < 2)
                 }
