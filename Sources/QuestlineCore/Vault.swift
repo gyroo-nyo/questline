@@ -102,7 +102,7 @@ public enum Vault {
         return Quest(title: clean(String(t.dropFirst(5))), line: line, file: file)
     }
 
-    private static func weekday(_ date: Date, _ calendar: Calendar) -> String {
+    static func weekday(_ date: Date, _ calendar: Calendar) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = calendar; f.timeZone = calendar.timeZone
         f.dateFormat = "EEE"

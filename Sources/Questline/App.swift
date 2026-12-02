@@ -74,6 +74,10 @@ final class Model: ObservableObject {
     @Published var doneToday: [String] = []
     @Published var bestHour: String?
     @Published var xp: String?
+    /// Rook's plan for today, waiting for Take it; who made it; and whether he's still thinking.
+    @Published var draft: [Planner.Pick]?
+    @Published var draftBy = ""
+    @Published var planning = false
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -247,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.report = nil
         model.today = readToday()   // re-read every time: you may have edited the note
         model.say = line(model.today.quests.isEmpty ? .empty : Lines.greeting(hour: Calendar.current.component(.hour, from: Date())))
+        offerPlan()
         refreshLinks()
         checkLinks()   // no-op unless a day has passed (he may run for weeks as a login item)
         if !FileManager.default.fileExists(atPath: vault.path) { model.say = "I can't find your vault at \(vault.path)." }
@@ -278,6 +283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .saveReport:
             saveReport()
+        case .takePlan:
+            takePlan()
+        case .notNow:
+            dismissPlan()
         case .later:
             let wasReport = model.report != nil
             close()
@@ -467,6 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func menu() -> NSMenu {
         let m = NSMenu()
         m.addItem(withTitle: model.cardOpen ? "Hide message" : "Show message", action: #selector(menuToggleCard), keyEquivalent: "").target = self
+        m.addItem(brainMenu())
         m.addItem(withTitle: "End the day…", action: #selector(menuReport), keyEquivalent: "").target = self
         let ph = m.addItem(withTitle: "Phone page", action: #selector(togglePhone), keyEquivalent: "")
         ph.target = self
@@ -521,7 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         placeCard()
     }
 
-    static func topicKey(_ title: String) -> String { Study.topic(for: title)?.rawValue ?? "other" }
+    nonisolated static func topicKey(_ title: String) -> String { Study.topic(for: title)?.rawValue ?? "other" }
 
     /// Asks Claude (your subscription) for the best pages for a quest the list doesn't cover, once per quest.
     /// The answer is parsed strictly (AIPicks.parse) and link-checked before it's shown.

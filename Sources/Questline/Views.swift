@@ -141,7 +141,7 @@ struct DockView: View {
 
 /// The sealed message: the one next move and three answers.
 struct CardView: View {
-    enum Action { case done, skip, later, saveReport }
+    enum Action { case done, skip, later, saveReport, takePlan, notNow }
     @ObservedObject var model: Model
     let act: (Action) -> Void
     let openLink: (StudyLink) -> Void
@@ -232,13 +232,45 @@ struct CardView: View {
                 }
             }
             .rise(shown, 0, still: still)
-            nextMove.rise(shown, 1, still: still)
-            rest.rise(shown, 2, still: still)
+            if let picks = model.draft { plan(picks).rise(shown, 1, still: still) }
+            else if model.planning { Label("Planning your day…", systemImage: "hourglass").font(.system(size: 13)).foregroundStyle(.secondary).rise(shown, 1, still: still) }
+            else {
+                nextMove.rise(shown, 1, still: still)
+                rest.rise(shown, 2, still: still)
+            }
             footer.rise(shown, 3, still: still)
         }
         .padding(20)
         .frame(width: Self.width, alignment: .topLeading)
         .glass(Self.shape)
+    }
+
+    /// His plan for today: the picks, why each, who planned it. Nothing is written until Take it.
+    private func plan(_ picks: [Planner.Pick]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Today's route").font(.system(size: 19, weight: .semibold))
+            ForEach(Array(picks.enumerated()), id: \.offset) { i, p in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(i + 1)").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Palette.ember)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(p.title).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                        Text("\(p.minutes) min · \(p.why)").font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 6) {
+                Button { act(.takePlan) } label: { Label("Take it", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                    .buttonStyle(Pill(prominent: true))
+                Button("Not now") { act(.notNow) }.buttonStyle(Pill())
+            }
+            .padding(.top, 2)
+            Text("Planned by \(model.draftBy)").font(.system(size: 10)).foregroundStyle(.tertiary)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.07), lineWidth: 1))
     }
 
     /// The one next move: the quest, where to study it, and the three answers.
