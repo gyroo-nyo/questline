@@ -110,6 +110,13 @@ public enum Vault {
     }
 
     /// `[text](https://…)` links written in a quest line, in order.
+    /// Card display only: "Do X (where): details" -> ("Do X (where)", "details"). Done still uses the full title.
+    public static func headline(_ title: String) -> (head: String, rest: String?) {
+        guard let r = title.range(of: ": "), title.distance(from: title.startIndex, to: r.lowerBound) >= 12 else { return (title, nil) }
+        let rest = title[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        return (String(title[..<r.lowerBound]), rest.isEmpty ? nil : rest)
+    }
+
     public static func links(in line: String) -> [StudyLink] {
         let re = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^)\s]+)\)"#)
         return re.matches(in: line, range: NSRange(line.startIndex..., in: line)).compactMap { m in

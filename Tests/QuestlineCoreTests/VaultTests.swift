@@ -138,3 +138,11 @@ private var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone
     #expect(Vault.clean(String(line.dropFirst(5))) == "Apply to JOMO: iOS intern, closes 19 Dec")
     #expect(Vault.links(in: "- [ ] [[🎯 Where to Apply]]").isEmpty)
 }
+
+@Test func headlineSplitsAtFirstColon() {
+    let h = Vault.headline("Email Reliance Games (Pune): CV to jobs@x.com, subject: Intern")
+    #expect(h.head == "Email Reliance Games (Pune)")
+    #expect(h.rest == "CV to jobs@x.com, subject: Intern")
+    #expect(Vault.headline("Note: short").rest == nil)          // head too short to stand alone
+    #expect(Vault.headline("Solve 2 DSA problems").head == "Solve 2 DSA problems")
+}

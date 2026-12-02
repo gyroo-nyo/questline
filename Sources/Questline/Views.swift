@@ -278,8 +278,14 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: 10) {
             Group {
                 if let q = model.today.quests.first {
-                    Text(q.title).font(.system(size: 19, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        .id(q.title).transition(still ? .opacity : .push(from: .bottom))
+                    let h = Vault.headline(q.title)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(h.head).font(.system(size: 19, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        if let rest = h.rest {
+                            Text(rest).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .id(q.title).transition(still ? .opacity : .push(from: .bottom))
                 } else {
                     Text(done > 0 ? "All done today." : "Nothing on the list today.").font(.system(size: 16, weight: .semibold))
                     if let plan = model.today.dayPlan {
