@@ -24,10 +24,11 @@ public struct Today: Equatable, Sendable {
 }
 
 /// Reads and ticks quests in the Obsidian vault.
-/// Sources, in order: today's daily note ("Today's 3"), then the weekly mission in 🏠 TODAY.
+/// Sources, in order: today's daily note ("Today's 3"), the weekly mission in 🏠 TODAY, then the next job application.
 public enum Vault {
     public static let todayFile = "🏠 TODAY.md"
     public static let dailyFolder = "📓 Daily"
+    public static let applyFile = "🧭 Plan/🎯 Where to Apply.md"
 
     public static func dailyNote(vault: URL, date: Date, calendar: Calendar = .current) -> URL {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -46,6 +47,11 @@ public enum Vault {
         if let text = try? String(contentsOf: hub, encoding: .utf8) {
             quests += unchecked(in: text, section: "THIS WEEK'S MISSION").map { quest($0, hub) }
             plan = dayPlan(in: text, weekday: weekday(date, calendar))
+        }
+        // Only the first open application, so Done there brings up the next one.
+        let apply = vault.appendingPathComponent(applyFile)
+        if let text = try? String(contentsOf: apply, encoding: .utf8) {
+            quests += unchecked(in: text, section: "Next up").prefix(1).map { quest($0, apply) }
         }
         return Today(quests: quests, dayPlan: plan)
     }
@@ -86,9 +92,10 @@ public enum Vault {
         return nil
     }
 
-    /// Removes markdown the user doesn't need to see: `[[a|b]]` → b, `[[a]]` → a, `**`.
+    /// Removes markdown the user doesn't need to see: `[[a|b]]` → b, `[[a]]` → a, `**`, and `[text](url)` (shown as links instead).
     static func clean(_ s: String) -> String {
         var out = s.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: #"\s*\[[^\]]+\]\(https?://[^)\s]+\)"#, with: "", options: .regularExpression)
         while let open = out.range(of: "[["), let close = out.range(of: "]]", range: open.upperBound..<out.endIndex) {
             let inner = out[open.upperBound..<close.lowerBound]
             let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? ""
@@ -100,6 +107,15 @@ public enum Vault {
     private static func quest(_ line: String, _ file: URL) -> Quest {
         let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
         return Quest(title: clean(String(t.dropFirst(5))), line: line, file: file)
+    }
+
+    /// `[text](https://…)` links written in a quest line, in order.
+    public static func links(in line: String) -> [StudyLink] {
+        let re = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^)\s]+)\)"#)
+        return re.matches(in: line, range: NSRange(line.startIndex..., in: line)).compactMap { m in
+            guard let t = Range(m.range(at: 1), in: line), let u = Range(m.range(at: 2), in: line), let url = URL(string: String(line[u])) else { return nil }
+            return StudyLink(title: String(line[t]), url: url)
+        }
     }
 
     static func weekday(_ date: Date, _ calendar: Calendar) -> String {

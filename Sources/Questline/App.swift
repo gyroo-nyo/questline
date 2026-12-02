@@ -516,6 +516,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Links for the quest on the card; resizes the card to fit them.
     func refreshLinks() {
         model.links = model.today.quests.first.map { q in
+            let own = Vault.links(in: q.line)   // links you wrote in the note win
+            if !own.isEmpty { return own }
             if Study.isUncovered(q.title) {
                 // Claude's checked picks when he has them; a search until then (asked in the background).
                 if aiLinks[q.title] == nil { askClaude(q.title) }

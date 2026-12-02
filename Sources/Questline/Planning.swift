@@ -13,14 +13,15 @@ enum Brain: String, CaseIterable {
         case .rules: "Rules only (no AI)"
         case .apple: "Apple Intelligence (on this Mac)"
         case .claude: "Claude (cloud)"
-        case .gemini: "Gemini (cloud)"
+        case .gemini: "Gemini via Antigravity (cloud)"
         case .local: "Local model, Ollama (on this Mac)"
         }
     }
     var short: String { ["rules": "Rook's rules", "apple": "Apple", "claude": "Claude", "gemini": "Gemini", "local": "Ollama"][rawValue]! }
 
     static let claudePath = NSHomeDirectory() + "/.local/bin/claude"
-    static let geminiPath = "/opt/homebrew/bin/gemini"
+    // Gemini CLI stopped serving personal (incl. AI Pro) accounts on 18 Jun 2026; Antigravity CLI replaced it.
+    static let geminiPath = NSHomeDirectory() + "/.local/bin/agy"
     static let ollamaPath = "/opt/homebrew/bin/ollama"
 
     /// Installed on this Mac (a cloud one may still fail if you're logged out: then the rules plan).

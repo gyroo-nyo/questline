@@ -118,3 +118,23 @@ private var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone
     #expect(after.contains("- [x] Swift Day 7: closures\r\n"))
     #expect(!after.contains("\r\r"))
 }
+
+@Test func nextApplicationComesLastOneAtATime() throws {
+    let dir = try makeVault()
+    let apply = dir.appendingPathComponent(Vault.applyFile)
+    try FileManager.default.createDirectory(at: apply.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "## ⏭️ Next up\n- [x] Apply to A\n- [ ] Apply to B\n- [ ] Apply to C\n".write(to: apply, atomically: true, encoding: .utf8)
+    let q = Vault.today(vault: dir, date: friday, calendar: utc).quests
+    #expect(q.last?.title == "Apply to B")
+    #expect(q.filter { $0.file == apply }.count == 1)
+    try Vault.markDone(q.last!)
+    #expect(Vault.today(vault: dir, date: friday, calendar: utc).quests.last?.title == "Apply to C")
+}
+
+@Test func linksWrittenInALineBecomeRooksLinks() {
+    let line = "- [ ] Apply to JOMO: iOS intern, closes 19 Dec [Listing](https://jobfound.org/job/x) [Site](https://jomo.app)"
+    #expect(Vault.links(in: line).map(\.title) == ["Listing", "Site"])
+    #expect(Vault.links(in: line).first?.url.absoluteString == "https://jobfound.org/job/x")
+    #expect(Vault.clean(String(line.dropFirst(5))) == "Apply to JOMO: iOS intern, closes 19 Dec")
+    #expect(Vault.links(in: "- [ ] [[🎯 Where to Apply]]").isEmpty)
+}
