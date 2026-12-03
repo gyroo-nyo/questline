@@ -78,6 +78,8 @@ final class Model: ObservableObject {
     @Published var draft: [Planner.Pick]?
     @Published var draftBy = ""
     @Published var planning = false
+    /// The task Rook found no proof for: the next Done on it ticks anyway (logged "no proof").
+    @Published var unproven: String?
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -249,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func toggleCard() {
         if model.cardOpen { return close() }
         model.report = nil
+        model.unproven = nil
         model.today = readToday()   // re-read every time: you may have edited the note
         model.say = line(model.today.quests.isEmpty ? .empty : Lines.greeting(hour: Calendar.current.component(.hour, from: Date())))
         offerPlan()
@@ -305,27 +308,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             refreshLinks()
             writeNow()
         case .done:
-            defer { writeNow() }
             // A fast double-click must not tick the next quest too (BUGS.md #1).
             guard Date().timeIntervalSince(lastDone) > 0.5, let q = model.today.quests.first else { return }
             lastDone = Date()
-            do {
-                if try Vault.markDone(q) {
-                    logDone(q.title)
-                    model.doneToday = doneLog.titles(on: Date())
-                    habits.finish(q.title, topic: Self.topicKey(q.title), at: Date()); save(habits, "habits.json")
-                    model.cheer += 1
-                    model.today = readToday()
-                    model.say = line(model.today.quests.isEmpty ? .doneLast : .done)
-                    refreshLinks()
+            if model.unproven == q.title { return finish(q, proven: false) }
+            guard Proof.missing(for: q.title, Proof()) != nil else { return finish(q, proven: true) }
+            model.say = "Checking your proof…"
+            let xcode = Int((activity.days[Self.dayKey(Date())]?.xcode ?? 0) / 60)
+            Task {
+                let proof = Proof(commits: await Self.commits(on: Date()), solves: await Self.solves(on: Date()), xcodeMinutes: xcode)
+                guard model.today.quests.first == q else { return }   // the note changed while we checked
+                if let why = Proof.missing(for: q.title, proof) {
+                    model.unproven = q.title
+                    model.say = why + " Done anyway?"
+                    fitCard()
                 } else {
-                    model.say = "That line changed in the note. I left it alone."
-                    model.today = readToday()
-                    refreshLinks()
+                    finish(q, proven: true)
                 }
-            } catch {
-                model.say = "Couldn't write the note: \(error.localizedDescription)"
+                if !model.cardOpen { speak(model.say) }
             }
+        }
+    }
+
+    /// Ticks the quest in the note. Without proof it still ticks, but the day log says so.
+    func finish(_ q: Quest, proven: Bool) {
+        defer { writeNow() }
+        model.unproven = nil
+        do {
+            if try Vault.markDone(q) {
+                logDone(proven ? q.title : q.title + " (no proof)")
+                model.doneToday = doneLog.titles(on: Date())
+                habits.finish(q.title, topic: Self.topicKey(q.title), at: Date()); save(habits, "habits.json")
+                model.cheer += 1
+                model.today = readToday()
+                model.say = line(model.today.quests.isEmpty ? .doneLast : .done)
+                refreshLinks()
+            } else {
+                model.say = "That line changed in the note. I left it alone."
+                model.today = readToday()
+                refreshLinks()
+            }
+        } catch {
+            model.say = "Couldn't write the note: \(error.localizedDescription)"
         }
     }
 

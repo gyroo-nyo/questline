@@ -310,7 +310,7 @@ struct CardView: View {
             }
             HStack(spacing: 6) {
                 if !model.today.quests.isEmpty {
-                    Button { act(.done) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                    Button { act(.done) } label: { Label(model.unproven == model.today.quests.first?.title ? "Done anyway" : "Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
                         .buttonStyle(Pill(prominent: true))
                 }
                 Button(model.today.quests.isEmpty ? "Close" : "Later") { act(.later) }.buttonStyle(Pill())

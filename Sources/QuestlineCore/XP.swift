@@ -8,6 +8,17 @@ public struct Proof: Equatable, Sendable {
     }
 }
 
+extension Proof {
+    /// What's missing before Done on this task counts: nil when it's backed (or there's nothing to check).
+    /// DSA tasks want a LeetCode solve today; Nova/Swift tasks a commit or 10+ min in Xcode.
+    public static func missing(for title: String, _ p: Proof) -> String? {
+        let t = title.lowercased()
+        if t.contains("dsa") || t.contains("leetcode") { return p.solves > 0 ? nil : "No LeetCode solve today yet." }
+        if ["nova", "swift", "xcode"].contains(where: t.contains) { return p.commits > 0 || p.xcodeMinutes >= 10 ? nil : "No commit or Xcode time today yet." }
+        return nil
+    }
+}
+
 public enum XP {
     public static func points(_ p: Proof) -> (swift: Int, dsa: Int, focus: Int) { (p.commits * 10, p.solves * 20, p.xcodeMinutes) }
 
