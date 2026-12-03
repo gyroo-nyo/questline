@@ -82,3 +82,12 @@ private let wed = Planner.Day(weekday: "Wed", focus: "Understand Nova / Swift (n
     let withDSA = novaOnly + [Planner.Pick(title: "Solve Two Sum", minutes: 40, source: "⚔️ DSA Training Log", why: "")]
     #expect(Planner.checked(withDSA, thu) == withDSA)
 }
+
+@Test func swapGivesTheNextUnusedOptionThenRunsOut() {
+    let picks = Planner.fallback(wed)   // dock bug, Nova Stage 1
+    let once = Planner.swap(picks, at: 1, options: opts)
+    #expect(once?.map(\.title) == ["Fix the dock bug", "DSA: Two Sum (Arrays)"])
+    let twice = Planner.swap(once!, at: 1, options: opts)
+    #expect(twice?.map(\.title) == ["Fix the dock bug", "Nova Stage 1: What is an Intent?"])   // wraps around
+    #expect(Planner.swap(Planner.fallback(wed), at: 0, options: Array(opts.prefix(2))) == nil)  // nothing left
+}

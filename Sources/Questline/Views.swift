@@ -141,7 +141,7 @@ struct DockView: View {
 
 /// The sealed message: the one next move and three answers.
 struct CardView: View {
-    enum Action { case done, skip, later, saveReport, takePlan, notNow }
+    enum Action { case done, skip, later, saveReport, takePlan, notNow, swap(Int) }
     @ObservedObject var model: Model
     let act: (Action) -> Void
     let openLink: (StudyLink) -> Void
@@ -257,8 +257,11 @@ struct CardView: View {
                         Text("\(p.minutes) min · \(p.why)").font(.system(size: 11)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 0)
+                    Button { act(.swap(i)) } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("Swap this one").accessibilityLabel("Swap \(p.title)")
                 }
-                .accessibilityElement(children: .combine)
             }
             HStack(spacing: 6) {
                 Button { act(.takePlan) } label: { Label("Take it", systemImage: "checkmark").frame(maxWidth: .infinity) }

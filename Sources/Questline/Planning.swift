@@ -80,8 +80,10 @@ enum Brain: String, CaseIterable {
 
 /// Today's draft, kept so reopening the dock doesn't ask the model again.
 struct PlanDraft: Codable {
-    let day: String, by: String, picks: [Planner.Pick]
+    let day: String, by: String
+    var picks: [Planner.Pick]
     var dismissed = false
+    var options: [Planner.Option]? = nil   // what Swap can offer; nil in drafts saved before Swap existed
 }
 
 extension AppDelegate {
@@ -114,7 +116,7 @@ extension AppDelegate {
             let by = parsed != nil ? brain.short : brain == .rules ? Brain.rules.short : "Rook's rules (\(brain.short) \(reply == nil ? "didn't answer" : "answer was off"))"
             await MainActor.run {
                 self.model.planning = false
-                self.save(PlanDraft(day: day, by: by, picks: picks), "plan-draft.json")
+                self.save(PlanDraft(day: day, by: by, picks: picks, options: plan.options), "plan-draft.json")
                 guard self.model.cardOpen, self.model.report == nil else { return }
                 self.model.draft = picks
                 self.model.draftBy = by
@@ -142,6 +144,15 @@ extension AppDelegate {
         model.say = "It's in your note. Start with the first."
         refreshLinks()
         writeNow()
+    }
+
+    func swapPick(_ i: Int) {
+        guard var d: PlanDraft = load("plan-draft.json"), let picks = model.draft,
+              let swapped = Planner.swap(picks, at: i, options: d.options ?? []) else { return speak("That's all your notes have for today.") }
+        d.picks = swapped
+        save(d, "plan-draft.json")
+        model.draft = swapped
+        fitCard()
     }
 
     func dismissPlan() {

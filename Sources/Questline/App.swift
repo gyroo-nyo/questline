@@ -287,6 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             takePlan()
         case .notNow:
             dismissPlan()
+        case .swap(let i):
+            swapPick(i)
         case .later:
             let wasReport = model.report != nil
             close()

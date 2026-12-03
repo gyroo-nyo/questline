@@ -158,6 +158,19 @@ public enum Planner {
         return picks
     }
 
+    /// Swap one pick for the next option from your notes not already in the plan (after the swapped one, wrapping).
+    /// Nil when there's nothing else to offer.
+    public static func swap(_ picks: [Pick], at i: Int, options: [Option]) -> [Pick]? {
+        guard picks.indices.contains(i) else { return nil }
+        let taken = Set(picks.map(\.title))
+        let start = (options.firstIndex { $0.title == picks[i].title } ?? -1) + 1
+        let order = options[min(start, options.count)...] + options[..<min(start, options.count)]
+        guard let o = order.first(where: { !taken.contains($0.title) && $0.title != picks[i].title }) else { return nil }
+        var out = picks
+        out[i] = Pick(title: o.title, minutes: o.minutes, source: o.source, why: "Swapped in from your \(o.source).")
+        return out
+    }
+
     // MARK: - writing the note (only after you press Take it)
 
     /// "- [ ] Read Router.swift · 40 min · [[🤖 Nova Code Study Guide]]"
