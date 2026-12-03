@@ -53,7 +53,7 @@ public enum Planner {
             let item = Vault.clean(String(t.dropFirst(5))).replacingOccurrences(of: "`", with: "")
             if item.isEmpty || item.contains("🔧") { continue }
             if !stage.isEmpty { questions.append("Nova \(stage): \(item)") }
-            else if item.hasPrefix("Exercise"), exercise == nil { exercise = "Nova " + String(item.prefix(90)) }
+            else if item.hasPrefix("Exercise"), exercise == nil { exercise = "Nova " + shorten(item, 70) }
         }
         return (questions, exercise)
     }
@@ -104,7 +104,7 @@ public enum Planner {
     }
 
     /// Strict: any bad line means nil, so the rules plan instead.
-    public static func parse(_ reply: String, options: [Option]) -> [Pick]? {
+    public static func parse(_ reply: String, options: [Option], picks range: ClosedRange<Int> = 1...3, minutes: ClosedRange<Int> = 10...180) -> [Pick]? {
         var picks: [Pick] = [], used = Set<Int>()
         for raw in reply.components(separatedBy: "\n") {
             var t = raw.trimmingCharacters(in: .whitespaces)
@@ -113,13 +113,13 @@ public enum Planner {
             let cols = t.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard cols.count == 4,
                   let n = Int(cols[0].trimmingCharacters(in: CharacterSet(charactersIn: ".)"))), (1...options.count).contains(n), !used.contains(n),
-                  let m = Int(cols[1].replacingOccurrences(of: "min", with: "").trimmingCharacters(in: .whitespaces)), (10...180).contains(m),
+                  let m = Int(cols[1].replacingOccurrences(of: "min", with: "").trimmingCharacters(in: .whitespaces)), minutes.contains(m),
                   !cols[2].isEmpty, !cols[2].contains("[")
             else { return nil }
             used.insert(n)
             picks.append(Pick(title: shorten(cols[2], 80), minutes: m, source: options[n - 1].source, why: String(cols[3].prefix(100))))
         }
-        return (1...3).contains(picks.count) ? picks : nil
+        return range.contains(picks.count) ? picks : nil
     }
 
     /// Long tasks are cut at a word, not thrown away (small local models ramble).
@@ -142,7 +142,7 @@ public enum Planner {
     }
 
     /// No model: leftovers first, then options that match today's focus, then the rest, until the time is used (max 3).
-    public static func fallback(_ day: Day) -> [Pick] {
+    public static func fallback(_ day: Day, max: Int = 3) -> [Pick] {
         let words = focusWords(day.focus)
         func score(_ o: Option) -> Int {
             if o.source == "yesterday" { return 0 }
@@ -150,7 +150,7 @@ public enum Planner {
         }
         var picks: [Pick] = [], used = 0
         for o in day.options.enumerated().sorted(by: { (score($0.element), $0.offset) < (score($1.element), $1.offset) }).map(\.element) {
-            guard picks.count < 3, picks.isEmpty || used + o.minutes <= day.budget else { continue }
+            guard picks.count < max, picks.isEmpty || used + o.minutes <= day.budget else { continue }
             used += o.minutes
             let why = o.source == "yesterday" ? "Left over from yesterday." : score(o) == 1 ? "Fits today's focus." : "Next on your \(o.source)."
             picks.append(Pick(title: o.title, minutes: o.minutes, source: o.source, why: why))
@@ -186,16 +186,23 @@ public enum Planner {
         return "- [ ] \(p.title) · \(p.minutes) min\(note)"
     }
 
+    /// Mission style, like the lines you wrote: "- [ ] 5 DSA problems ([[⚔️ DSA Training Log]])"
+    public static func weekLine(_ p: Pick) -> String {
+        p.source == "weekly mission" ? "- [ ] \(p.title)" : "- [ ] \(p.title) ([[\(p.source)]])"
+    }
+
     /// Puts the picks into the note's Today's 3 section, keeping everything else.
     /// Ticked lines already there are kept; empty and unticked ones are replaced. Nil if the note has no such section.
-    public static func fill(_ note: String, with picks: [Pick]) -> String? {
+    public static func fill(_ note: String, with picks: [Pick], section: String = section, line: (Pick) -> String = line) -> String? {
         var lines = note.components(separatedBy: "\n")
         guard let h = lines.firstIndex(where: { $0.hasPrefix("## ") && $0.contains(section) }) else { return nil }
         var end = h + 1
         while end < lines.count, !lines[end].hasPrefix("## "), !lines[end].hasPrefix("---") { end += 1 }
-        let kept = lines[(h + 1)..<end].filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- [x]") }
-        let rest = lines[(h + 1)..<end].filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("- [") }
-        lines.replaceSubrange((h + 1)..<end, with: kept + picks.map(line) + rest)
+        let body = Array(lines[(h + 1)..<end])
+        func box(_ l: String) -> Bool { l.trimmingCharacters(in: .whitespaces).hasPrefix("- [") }
+        let first = body.firstIndex(where: box) ?? 0   // the list goes where the old one was (after a "> Week 1" line)
+        let kept = body.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- [x]") }
+        lines.replaceSubrange((h + 1)..<end, with: body[..<first].filter { !box($0) } + kept + picks.map(line) + body[first...].filter { !box($0) })
         return lines.joined(separator: "\n")
     }
 

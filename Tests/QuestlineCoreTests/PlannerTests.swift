@@ -104,3 +104,20 @@ private let wed = Planner.Day(weekday: "Wed", focus: "Understand Nova / Swift (n
     #expect(try String(contentsOf: url, encoding: .utf8).contains("- [ ] DSA: Two Sum (Arrays) · 40 min · [[⚔️ DSA Training Log]]"))
     #expect(try !Vault.replace(q, with: "x"))   // line gone: nothing written
 }
+
+@Test func plansNextWeeksMission() throws {
+    let guide = "### Stage 2 · Speech\n- [ ] How does `SpeechTranscriber` start?\n- [ ] Who owns the audio engine?\n## ✍️ PROVE IT\n- [ ] **Exercise 2:** add a wake word\n"
+    let opts = Planner.weekOptions(openMission: ["Ship Nova 1.1"], guide: guide, dsa: nil, nextApply: "Apply to Sarvam AI (careers page): remote intern")
+    #expect(opts.map(\.title) == ["Ship Nova 1.1", "Finish Nova Stage 2 (2 questions left)", "Nova Exercise 2: add a wake word",
+                                  "Send 5 applications, starting with Apply to Sarvam AI (careers page)"])
+    let week = Planner.Day(weekday: "next week", focus: nil, budget: 900, options: opts)
+    #expect(Planner.parseWeek("1 | 180 | Ship Nova 1.1 | Left from last week.\n2 | 240 | Finish Stage 2 | Next in the guide.", options: opts) == nil)  // only 2
+    let picks = Planner.fallback(week, max: 5)
+    #expect(picks.count == 4)   // 180 + 240 + 120 + 150 = 690 of 900
+
+    let hub = "# 🏠\n## ⚡ THIS WEEK'S MISSION\n> Week 1 · from 15 Nov 2026 · rewrite every Sunday\n\n- [x] Pin Nova\n- [ ] Ship Nova 1.1\n\n---\n## 📅 WHAT EACH DAY IS FOR\n"
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let monday = Date(timeIntervalSince1970: 1_796_601_600)   // Mon 7 Dec 2026
+    let out = try #require(Planner.newMission(hub, with: Array(picks.prefix(2)), starting: monday, calendar: cal))
+    #expect(out == "# 🏠\n## ⚡ THIS WEEK'S MISSION\n> Week 2 · from 7 Dec 2026 · rewrite every Sunday\n\n- [x] Pin Nova\n- [ ] Ship Nova 1.1\n- [ ] Finish Nova Stage 2 (2 questions left) ([[🤖 Nova Code Study Guide]])\n\n---\n## 📅 WHAT EACH DAY IS FOR\n")
+}

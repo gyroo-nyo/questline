@@ -248,13 +248,13 @@ struct CardView: View {
     /// His plan for today: the picks, why each, who planned it. Nothing is written until Take it.
     private func plan(_ picks: [Planner.Pick]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Today's route").font(.system(size: 19, weight: .semibold))
+            Text(model.draftWeek ? "Next week's mission" : "Today's route").font(.system(size: 19, weight: .semibold))
             ForEach(Array(picks.enumerated()), id: \.offset) { i, p in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(i + 1)").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Palette.ember)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(p.title).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                        Text("\(p.minutes) min · \(p.why)").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(model.draftWeek ? "~\(max(1, p.minutes / 60)) h · \(p.why)" : "\(p.minutes) min · \(p.why)").font(.system(size: 11)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)

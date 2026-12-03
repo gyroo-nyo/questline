@@ -89,12 +89,32 @@ struct PlanDraft: Codable {
 extension AppDelegate {
     var dailyURL: URL { Vault.dailyNote(vault: vault, date: Date()) }
 
-    /// Your daily note has no open quests yet: he offers a plan (once a day, unless you said Not now).
+    var draftFile: String { model.draftWeek ? "week-draft.json" : "plan-draft.json" }
+
+    /// The Monday after today.
+    var nextMonday: Date {
+        Calendar.current.nextDate(after: Date(), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)!
+    }
+
+    /// Sunday (or asked from the menu), the hub's mission isn't for next week yet, and you didn't say Not now to it.
+    func weekDue() -> Bool {
+        if weekWanted { return true }
+        guard Calendar.current.component(.weekday, from: Date()) == 1 else { return false }
+        let hub = (try? String(contentsOf: vault.appendingPathComponent(Vault.todayFile), encoding: .utf8)) ?? ""
+        if hub.contains("from " + Planner.weekLabel(nextMonday)) { return false }
+        let d: PlanDraft? = load("week-draft.json")
+        return !(d?.day == "week-" + Self.dayKey(nextMonday) && d?.dismissed == true)
+    }
+
+    /// Sunday: next week's mission. Otherwise, when your daily note has no open quests yet: today's route
+    /// (once a day, unless you said Not now).
     func offerPlan() {
-        let day = Self.dayKey(Date())
-        guard model.report == nil, !model.today.quests.contains(where: { $0.file == dailyURL }),
+        let week = weekDue()
+        let day = week ? "week-" + Self.dayKey(nextMonday) : Self.dayKey(Date())
+        guard model.report == nil, week || !model.today.quests.contains(where: { $0.file == dailyURL }),
               FileManager.default.fileExists(atPath: vault.path) else { model.draft = nil; return }
-        if let d: PlanDraft = load("plan-draft.json"), d.day == day {
+        model.draftWeek = week
+        if let d: PlanDraft = load(draftFile), d.day == day {
             model.draft = d.dismissed ? nil : d.picks
             model.draftBy = d.by
             return
@@ -102,22 +122,23 @@ extension AppDelegate {
         guard !model.planning else { return }
         model.planning = true
         model.draft = nil
-        let brain = Brain.chosen, vault = vault, habits = habits
+        let brain = Brain.chosen, vault = vault, habits = habits, file = draftFile
         Task.detached {
-            let plan = Planner.day(vault: vault, date: Date(), estimate: { habits.estimate(AppDelegate.topicKey($0)) })
+            let plan = week ? Planner.week(vault: vault) : Planner.day(vault: vault, date: Date(), estimate: { habits.estimate(AppDelegate.topicKey($0)) })
             guard !plan.options.isEmpty else {
                 await MainActor.run { self.model.planning = false }
                 return
             }
-            let reply = await brain.ask(Planner.prompt(plan))
-            let parsed = Planner.checked(reply.flatMap { Planner.parse($0, options: plan.options) }, plan)
-            if ProcessInfo.processInfo.environment["QUESTLINE_DEBUG"] == "1" { NSLog("%@", "PROMPT:\n\(Planner.prompt(plan))\nREPLY:\n\(reply ?? "nil")") }
-            let picks = parsed ?? Planner.fallback(plan)
+            let prompt = week ? Planner.weekPrompt(plan) : Planner.prompt(plan)
+            let reply = await brain.ask(prompt)
+            let parsed = Planner.checked(reply.flatMap { week ? Planner.parseWeek($0, options: plan.options) : Planner.parse($0, options: plan.options) }, plan)
+            if ProcessInfo.processInfo.environment["QUESTLINE_DEBUG"] == "1" { NSLog("%@", "PROMPT:\n\(prompt)\nREPLY:\n\(reply ?? "nil")") }
+            let picks = parsed ?? Planner.fallback(plan, max: week ? 5 : 3)
             let by = parsed != nil ? brain.short : brain == .rules ? Brain.rules.short : "Rook's rules (\(brain.short) \(reply == nil ? "didn't answer" : "answer was off"))"
             await MainActor.run {
                 self.model.planning = false
-                self.save(PlanDraft(day: day, by: by, picks: picks, options: plan.options), "plan-draft.json")
-                guard self.model.cardOpen, self.model.report == nil else { return }
+                self.save(PlanDraft(day: day, by: by, picks: picks, options: plan.options), file)
+                guard self.model.cardOpen, self.model.report == nil, self.model.draftWeek == week else { return }
                 self.model.draft = picks
                 self.model.draftBy = by
                 self.fitCard()
@@ -129,6 +150,7 @@ extension AppDelegate {
     /// Take it: the plan goes into today's daily note (made from your Obsidian template if it doesn't exist yet).
     func takePlan() {
         guard let picks = model.draft else { return }
+        if model.draftWeek { return takeWeek(picks) }
         let url = dailyURL
         let existing = try? String(contentsOf: url, encoding: .utf8)
         let base = existing ?? Planner.fromTemplate(template() ?? "# {{date:dddd, D MMM YYYY}}\n\n## 🎯 Today's 3\n", date: Date())
@@ -146,11 +168,31 @@ extension AppDelegate {
         writeNow()
     }
 
+    /// Next week's mission goes into 🏠 TODAY: done items stay ticked, open ones are replaced.
+    func takeWeek(_ picks: [Planner.Pick]) {
+        let url = vault.appendingPathComponent(Vault.todayFile)
+        guard let hub = try? String(contentsOf: url, encoding: .utf8),
+              let text = Planner.newMission(hub, with: picks, starting: nextMonday) else {
+            return speak("I can't find THIS WEEK'S MISSION in your TODAY note.")
+        }
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch {
+            return speak("I couldn't write your note: \(error.localizedDescription)")
+        }
+        if var d: PlanDraft = load("week-draft.json") { d.dismissed = true; save(d, "week-draft.json") }
+        weekWanted = false
+        model.draft = nil
+        model.today = readToday()
+        model.say = "Next week is set. It's in your TODAY note."
+        refreshLinks()
+        writeNow()
+        fitCard()
+    }
+
     func swapPick(_ i: Int) {
-        guard var d: PlanDraft = load("plan-draft.json"), let picks = model.draft,
+        guard var d: PlanDraft = load(draftFile), let picks = model.draft,
               let swapped = Planner.swap(picks, at: i, options: d.options ?? []) else { return speak("That's all your notes have for today.") }
         d.picks = swapped
-        save(d, "plan-draft.json")
+        save(d, draftFile)
         model.draft = swapped
         fitCard()
     }
@@ -175,7 +217,8 @@ extension AppDelegate {
     }
 
     func dismissPlan() {
-        if var d: PlanDraft = load("plan-draft.json") { d.dismissed = true; save(d, "plan-draft.json") }
+        if var d: PlanDraft = load(draftFile) { d.dismissed = true; save(d, draftFile) }
+        weekWanted = false
         model.draft = nil
         close()
     }
@@ -201,6 +244,7 @@ extension AppDelegate {
         }
         sub.addItem(.separator())
         sub.addItem(withTitle: "Plan today again", action: #selector(replan), keyEquivalent: "").target = self
+        sub.addItem(withTitle: "Plan next week", action: #selector(planWeek), keyEquivalent: "").target = self
         item.submenu = sub
         return item
     }
@@ -212,6 +256,13 @@ extension AppDelegate {
     }
 
     /// Throws away today's draft (not your note) and asks again.
+    /// Throws away the week draft (not your note) and plans next week now, whatever the day.
+    @objc func planWeek() {
+        try? FileManager.default.removeItem(at: file("week-draft.json"))
+        weekWanted = true
+        if !model.cardOpen { toggleCard() } else { offerPlan() }
+    }
+
     @objc func replan() {
         try? FileManager.default.removeItem(at: file("plan-draft.json"))
         if !model.cardOpen { toggleCard() } else { offerPlan() }

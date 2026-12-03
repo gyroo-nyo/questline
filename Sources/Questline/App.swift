@@ -78,6 +78,8 @@ final class Model: ObservableObject {
     @Published var draft: [Planner.Pick]?
     @Published var draftBy = ""
     @Published var planning = false
+    /// The draft is next week's mission (goes to 🏠 TODAY), not today's route.
+    @Published var draftWeek = false
     /// The task Rook found no proof for: the next Done on it ticks anyway (logged "no proof").
     @Published var unproven: String?
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -114,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Always true now that he lives on the screen edge (kept for the talking guards).
     let visible = true
     var lastDone = Date.distantPast
+    /// "Plan next week" from the menu: the week plan even when it isn't Sunday.
+    var weekWanted = false
     // Phases 2–6: Claude's picks, the Nova link, XP, what he learns, the phone page.
     var aiLinks: [String: [StudyLink]] = [:]
     var asking = Set<String>()
