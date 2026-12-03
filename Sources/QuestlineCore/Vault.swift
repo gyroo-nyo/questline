@@ -60,10 +60,17 @@ public enum Vault {
     /// e.g. the note was edited since it was read.
     @discardableResult
     public static func markDone(_ q: Quest) throws -> Bool {
+        guard let box = q.line.range(of: "- [ ]") else { return false }
+        return try replace(q, with: q.line.replacingCharacters(in: box, with: "- [x]"))
+    }
+
+    /// Swaps the quest's line for another. Same rule as markDone: false (nothing written) if that exact line is gone.
+    @discardableResult
+    public static func replace(_ q: Quest, with newLine: String) throws -> Bool {
         let text = try String(contentsOf: q.file, encoding: .utf8)
         var lines = text.components(separatedBy: "\n")
-        guard let i = lines.firstIndex(of: q.line), let box = lines[i].range(of: "- [ ]") else { return false }
-        lines[i].replaceSubrange(box, with: "- [x]")
+        guard let i = lines.firstIndex(of: q.line) else { return false }
+        lines[i] = newLine
         try lines.joined(separator: "\n").write(to: q.file, atomically: true, encoding: .utf8)
         return true
     }

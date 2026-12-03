@@ -141,7 +141,7 @@ struct DockView: View {
 
 /// The sealed message: the one next move and three answers.
 struct CardView: View {
-    enum Action { case done, skip, later, saveReport, takePlan, notNow, swap(Int) }
+    enum Action { case done, skip, later, saveReport, takePlan, notNow, swap(Int), swapQuest }
     @ObservedObject var model: Model
     let act: (Action) -> Void
     let openLink: (StudyLink) -> Void
@@ -316,6 +316,10 @@ struct CardView: View {
                 Button(model.today.quests.isEmpty ? "Close" : "Later") { act(.later) }.buttonStyle(Pill())
                 if !model.today.quests.isEmpty {
                     Button("Skip") { act(.skip) }.buttonStyle(Pill()).disabled(model.today.quests.count < 2)
+                }
+                if model.today.quests.first?.file.deletingLastPathComponent().lastPathComponent == Vault.dailyFolder {
+                    Button { act(.swapQuest) } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                        .buttonStyle(Pill()).help("Swap for something else from your notes").accessibilityLabel("Swap this task")
                 }
             }
             .padding(.top, 2)

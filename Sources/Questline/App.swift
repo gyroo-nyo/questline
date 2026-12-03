@@ -289,6 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dismissPlan()
         case .swap(let i):
             swapPick(i)
+        case .swapQuest:
+            swapQuest()
         case .later:
             let wasReport = model.report != nil
             close()

@@ -91,3 +91,16 @@ private let wed = Planner.Day(weekday: "Wed", focus: "Understand Nova / Swift (n
     #expect(twice?.map(\.title) == ["Fix the dock bug", "Nova Stage 1: What is an Intent?"])   // wraps around
     #expect(Planner.swap(Planner.fallback(wed), at: 0, options: Array(opts.prefix(2))) == nil)  // nothing left
 }
+
+@Test func swapsATaskAlreadyInTheNote() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".md")
+    let note = "## 🎯 Today's 3\n- [x] Fix the dock bug · 45 min\n- [ ] Nova Stage 1: What is an Intent? · 40 min\n"
+    try note.write(to: url, atomically: true, encoding: .utf8)
+    let thu = Planner.Day(weekday: "Thu", focus: "DSA: 2 problems", budget: 90, options: opts)
+    let pick = try #require(Planner.replacement(thu, note: note))
+    #expect(pick.title == "DSA: Two Sum (Arrays)")   // the only option not in the note yet
+    let q = Quest(title: "", line: "- [ ] Nova Stage 1: What is an Intent? · 40 min", file: url)
+    #expect(try Vault.replace(q, with: Planner.line(pick)))
+    #expect(try String(contentsOf: url, encoding: .utf8).contains("- [ ] DSA: Two Sum (Arrays) · 40 min · [[⚔️ DSA Training Log]]"))
+    #expect(try !Vault.replace(q, with: "x"))   // line gone: nothing written
+}

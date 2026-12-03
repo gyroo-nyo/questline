@@ -171,6 +171,13 @@ public enum Planner {
         return out
     }
 
+    /// For a task already in your note: the best option whose title isn't anywhere in the note yet (rules order).
+    /// shortcut: a model-reworded task isn't recognised, so its original can come back; match by source if that bites.
+    public static func replacement(_ day: Day, note: String) -> Pick? {
+        let unused = day.options.filter { !note.contains($0.title) }
+        return fallback(Day(weekday: day.weekday, focus: day.focus, budget: 0, options: unused)).first
+    }
+
     // MARK: - writing the note (only after you press Take it)
 
     /// "- [ ] Read Router.swift · 40 min · [[🤖 Nova Code Study Guide]]"

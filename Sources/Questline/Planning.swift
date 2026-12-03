@@ -155,6 +155,25 @@ extension AppDelegate {
         fitCard()
     }
 
+    /// The task on the card (from today's note) becomes the best unused option; the note line is rewritten.
+    func swapQuest() {
+        guard let q = model.today.quests.first, q.file == dailyURL else { return }
+        let vault = vault, habits = habits
+        Task.detached {
+            let day = Planner.day(vault: vault, date: Date(), estimate: { habits.estimate(AppDelegate.topicKey($0)) })
+            let note = (try? String(contentsOf: q.file, encoding: .utf8)) ?? ""
+            let pick = Planner.replacement(day, note: note)
+            let indent = String(q.line.prefix { $0 == " " || $0 == "\t" })
+            let ok = pick.map { (try? Vault.replace(q, with: indent + Planner.line($0))) == true } ?? false
+            await MainActor.run {
+                self.model.today = self.readToday()
+                self.model.say = pick == nil ? "That's all your notes have for today." : ok ? "Swapped. \(pick!.why)" : "That line changed in the note. I left it alone."
+                self.refreshLinks()
+                self.fitCard()
+            }
+        }
+    }
+
     func dismissPlan() {
         if var d: PlanDraft = load("plan-draft.json") { d.dismissed = true; save(d, "plan-draft.json") }
         model.draft = nil
