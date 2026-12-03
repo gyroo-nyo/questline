@@ -258,9 +258,9 @@ struct CardView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Button { act(.swap(i)) } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .help("Swap this one").accessibilityLabel("Swap \(p.title)")
+                    Button("Swap") { act(.swap(i)) }
+                        .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                        .help("Replace this one with something else from your notes").accessibilityLabel("Swap \(p.title)")
                 }
             }
             HStack(spacing: 6) {
@@ -318,8 +318,8 @@ struct CardView: View {
                     Button("Skip") { act(.skip) }.buttonStyle(Pill()).disabled(model.today.quests.count < 2)
                 }
                 if model.today.quests.first?.file.deletingLastPathComponent().lastPathComponent == Vault.dailyFolder {
-                    Button { act(.swapQuest) } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-                        .buttonStyle(Pill()).help("Swap for something else from your notes").accessibilityLabel("Swap this task")
+                    Button("Swap") { act(.swapQuest) }
+                        .buttonStyle(Pill()).help("Replace this task in today's note with something else from your notes").accessibilityLabel("Swap this task")
                 }
             }
             .padding(.top, 2)

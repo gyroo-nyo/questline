@@ -189,8 +189,16 @@ extension AppDelegate {
     }
 
     func swapPick(_ i: Int) {
-        guard var d: PlanDraft = load(draftFile), let picks = model.draft,
-              let swapped = Planner.swap(picks, at: i, options: d.options ?? []) else { return speak("That's all your notes have for today.") }
+        guard var d: PlanDraft = load(draftFile), let picks = model.draft else { return }
+        // Drafts saved before Swap existed have no options: read them from the vault now.
+        let options = d.options ?? (model.draftWeek ? Planner.week(vault: vault)
+            : Planner.day(vault: vault, date: Date(), estimate: { self.habits.estimate(Self.topicKey($0)) })).options
+        d.options = options
+        guard let swapped = Planner.swap(picks, at: i, options: options) else {
+            model.say = "Nothing else in your notes to swap in."   // the card is open, so say it there, not in a bubble
+            return fitCard()
+        }
+        model.say = "Swapped in: \(swapped[i].title)"
         d.picks = swapped
         save(d, draftFile)
         model.draft = swapped
