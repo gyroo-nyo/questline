@@ -543,6 +543,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(withTitle: model.cardOpen ? "Hide message" : "Show message", action: #selector(menuToggleCard), keyEquivalent: "").target = self
         m.addItem(brainMenu())
         m.addItem(withTitle: "End the day…", action: #selector(menuReport), keyEquivalent: "").target = self
+        if SundayLetter.isDue(now: Date(), cabinet: cabinet) {
+            m.addItem(withTitle: "Sunday letter…", action: #selector(menuLetter), keyEquivalent: "").target = self
+        }
         m.addItem(withTitle: "Cabinet…", action: #selector(menuCabinet), keyEquivalent: "").target = self
         let ph = m.addItem(withTitle: "Phone page", action: #selector(togglePhone), keyEquivalent: "")
         ph.target = self
@@ -560,6 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func menuToggleCard() { toggleCard() }
     @objc func menuReport() { showReport() }
     @objc func menuCabinet() { showCabinet() }
+    @objc func menuLetter() { showLetter() }
     @objc func togglePhone() { setPhone(on: phone == nil) }
     @objc func quit() { NSApp.terminate(nil) }
 
@@ -904,6 +908,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.backgroundColor = NSColor(red: 0.086, green: 0.094, blue: 0.122, alpha: 1)
             w.isReleasedWhenClosed = false
             w.center()
+            // Closed: give the keyboard back to the app you were in (he never keeps focus).
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated { NSApp.deactivate() }
+            }
             cabinetWindow = w
             return w
         }()
@@ -949,6 +957,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the quest's study links open as he arrives. False when he can't fly now (the caller opens the card instead).
     func handOff() -> Bool {
         guard let visitor, !visitor.busy, !model.reduceMotion, let screen = NSScreen.screens.first else { return false }
+        hideBubble()
+        if isOut { slide(out: false) }   // one Rook at a time: the tab tucks away as he flies
         model.today = readToday()
         refreshLinks()
         let links = model.links, v = screen.visibleFrame

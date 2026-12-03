@@ -39,7 +39,7 @@ private func earn(_ c: Cabinet, _ l: DoneLog, last: Bool, chance: Double = 0.9, 
 
 @Test func letterIsDueSundayNightOncePerWeek() {
     #expect(SundayLetter.monday(cal.date(byAdding: .day, value: 6, to: at(30, 22))!, calendar: cal) == cal.startOfDay(for: at(30)))   // Sun 6 Dec → Mon 30 Nov
-    #expect(SundayLetter.monday(at(30, 1), calendar: cal) == cal.startOfDay(for: at(30)))
+    #expect(SundayLetter.monday(at(30, 9), calendar: cal) == cal.startOfDay(for: at(30)))
     #expect(SundayLetter.isDue(now: cal.date(byAdding: .day, value: 6, to: at(30, 20))!, cabinet: Cabinet(), calendar: cal))
     #expect(!SundayLetter.isDue(now: cal.date(byAdding: .day, value: 6, to: at(30, 18))!, cabinet: Cabinet(), calendar: cal))
     #expect(!SundayLetter.isDue(now: at(30, 20), cabinet: Cabinet(), calendar: cal))         // Monday
@@ -62,4 +62,15 @@ private func earn(_ c: Cabinet, _ l: DoneLog, last: Bool, chance: Double = 0.9, 
                              "— R."])
     let quiet = SundayLetter.make(log: DoneLog(), proof: Proof(), cabinet: Cabinet(), now: sun, calendar: cal)
     #expect(quiet.lines == ["Nothing ticked this week.", "I'm still here. Monday, then.", "— R."])
+}
+
+@Test func letterCountsAQuestOnceADayAndWorksAfterMidnight() {
+    let mon = at(30, 22), tue = cal.date(byAdding: .day, value: 1, to: at(30, 9))!
+    let l = log([("a", mon), ("a", mon.addingTimeInterval(60)), ("b", tue)])
+    let sun = cal.date(byAdding: .day, value: 6, to: at(30, 21))!
+    #expect(SundayLetter.make(log: l, proof: Proof(), cabinet: Cabinet(), now: sun, calendar: cal).lines.first == "You moved 2 this week.")
+    let monAfterMidnight = cal.date(byAdding: .day, value: 7, to: at(30, 1))!     // Monday 7 Dec, 1 am: still Sunday night
+    #expect(SundayLetter.isDue(now: monAfterMidnight, cabinet: Cabinet(), calendar: cal))
+    #expect(SundayLetter.weekName(monAfterMidnight, calendar: cal) == "week of 30 Nov")
+    #expect(SundayLetter.make(log: l, proof: Proof(), cabinet: Cabinet(), now: monAfterMidnight, calendar: cal).lines.first == "You moved 2 this week.")
 }

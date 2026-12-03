@@ -70,9 +70,14 @@ public enum Gifts {
 
 /// Sunday night: the week, sealed, in his voice. Numbers come from the done log and proof, never made up.
 public enum SundayLetter {
+    /// Until 5 am it's still last night (as for the day report): Monday 1 am is Sunday night.
+    static func night(_ now: Date, calendar: Calendar) -> Date {
+        calendar.component(.hour, from: now) < 5 ? now.addingTimeInterval(-6 * 3600) : now
+    }
+
     /// Monday 00:00 of `now`'s week (weeks start Monday, whatever the locale says).
     public static func monday(_ now: Date, calendar: Calendar = .current) -> Date {
-        let day = calendar.startOfDay(for: now)
+        let day = calendar.startOfDay(for: night(now, calendar: calendar))
         let back = (calendar.component(.weekday, from: day) + 5) % 7   // Mon 0 … Sun 6
         return calendar.date(byAdding: .day, value: -back, to: day)!
     }
@@ -85,9 +90,10 @@ public enum SundayLetter {
         return "week of " + f.string(from: m)
     }
 
-    /// Sunday from 7 pm, and this week's letter isn't written yet.
+    /// Sunday from 7 pm (until 5 am), and this week's letter isn't written yet.
     public static func isDue(now: Date, cabinet: Cabinet, calendar: Calendar = .current) -> Bool {
-        calendar.component(.weekday, from: now) == 1 && calendar.component(.hour, from: now) >= 19
+        let n = night(now, calendar: calendar)
+        return calendar.component(.weekday, from: n) == 1 && calendar.component(.hour, from: n) >= 19
             && !cabinet.letters.contains { $0.week == weekName(now, calendar: calendar) }
     }
 
@@ -95,15 +101,17 @@ public enum SundayLetter {
         let start = monday(now, calendar: calendar)
         let week = log.entries.filter { $0.at >= start && $0.at <= now }
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-        let perDay = (0..<7).map { i in week.filter { calendar.isDate($0.at, inSameDayAs: calendar.date(byAdding: .day, value: i, to: start)!) }.count }
+        // Each quest counts once a day, as in the day report (a title ticked twice is one move).
+        var dayLog = DoneLog(); dayLog.entries = week
+        let perDay = (0..<7).map { dayLog.titles(on: calendar.date(byAdding: .day, value: $0, to: start)!, calendar: calendar).count }
+        let moved = perDay.reduce(0, +)
         var lines: [String] = []
 
         let x = XP.points(proof)
         let xp = [("DSA", x.dsa), ("Swift", x.swift), ("Focus", x.focus)].filter { $0.1 > 0 }.map { "\($0.0) +\($0.1)" }
-        lines.append(week.isEmpty ? "Nothing ticked this week." : "You moved \(week.count) this week." + (xp.isEmpty ? "" : " " + xp.joined(separator: ", ") + "."))
-        var hourLog = DoneLog(); hourLog.entries = week
-        if let h = Habits.bestHour(hourLog, calendar: calendar) { lines.append("Your best hour was around \(Habits.hourText(h)).") }
-        if week.isEmpty {
+        lines.append(moved == 0 ? "Nothing ticked this week." : "You moved \(moved) this week." + (xp.isEmpty ? "" : " " + xp.joined(separator: ", ") + "."))
+        if let h = Habits.bestHour(dayLog, calendar: calendar) { lines.append("Your best hour was around \(Habits.hourText(h)).") }
+        if moved == 0 {
             lines.append("I'm still here. Monday, then.")
         } else if let gap = (0..<6).first(where: { perDay[$0] == 0 && perDay[$0 + 1] > 0 && perDay[..<$0].contains { $0 > 0 } }) {
             lines.append("\(names[gap]) you vanished. \(names[gap + 1]) you came back. I noticed.")

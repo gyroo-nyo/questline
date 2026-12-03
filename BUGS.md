@@ -26,7 +26,7 @@ _None._
   sits on that display's left edge.
 - Gifts are shown on the dock, not dropped on your window: the visit overlay never takes a click, so "click to keep it"
   can't work there. Every gift goes straight into the Cabinet.
-- A Sunday letter you never open is offered once per app run; it's written when you open it (or by `-showLetter YES`).
+- The Sunday letter is offered once per app run by a bubble; until 5 am Monday it is also in the right-click menu (Sunday letter…). It is written when you open it.
 - Not clicked in testing: the Cabinet's gift and letter rows, the footer gift slot, Done → gift from a click (tested through
   the phone page's Done instead), the window-closed drop (logic tested in VisitTests, not seen live).
 - During a visit his look reacts to your cursor up to 0.25 s late (it rides the 4×/s window check), and the look is
