@@ -108,7 +108,7 @@ extension AppDelegate {
                 return
             }
             let reply = await brain.ask(Planner.prompt(plan))
-            let parsed = reply.flatMap { Planner.parse($0, options: plan.options) }
+            let parsed = Planner.checked(reply.flatMap { Planner.parse($0, options: plan.options) }, plan)
             if ProcessInfo.processInfo.environment["QUESTLINE_DEBUG"] == "1" { NSLog("%@", "PROMPT:\n\(Planner.prompt(plan))\nREPLY:\n\(reply ?? "nil")") }
             let picks = parsed ?? Planner.fallback(plan)
             let by = parsed != nil ? brain.short : brain == .rules ? Brain.rules.short : "Rook's rules (\(brain.short) \(reply == nil ? "didn't answer" : "answer was off"))"

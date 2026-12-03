@@ -129,9 +129,21 @@ public enum Planner {
         return (cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? String(cut)) + "…"
     }
 
+    /// The model's picks must include something for today's focus when your notes have one (small models ignore it).
+    public static func checked(_ picks: [Pick]?, _ day: Day) -> [Pick]? {
+        guard let picks else { return nil }
+        let words = focusWords(day.focus)
+        let onFocus = Set(day.options.filter { o in words.contains { o.title.lowercased().contains($0) } }.map(\.source))
+        return onFocus.isEmpty || picks.contains(where: { onFocus.contains($0.source) }) ? picks : nil
+    }
+
+    static func focusWords(_ focus: String?) -> [String] {
+        (focus ?? "").lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 3 && $0 != "min" }
+    }
+
     /// No model: leftovers first, then options that match today's focus, then the rest, until the time is used (max 3).
     public static func fallback(_ day: Day) -> [Pick] {
-        let words = (day.focus ?? "").lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 3 && $0 != "min" }
+        let words = focusWords(day.focus)
         func score(_ o: Option) -> Int {
             if o.source == "yesterday" { return 0 }
             return words.contains(where: { o.title.lowercased().contains($0) }) ? 1 : 2

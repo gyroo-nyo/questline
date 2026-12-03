@@ -74,3 +74,11 @@ private let wed = Planner.Day(weekday: "Wed", focus: "Understand Nova / Swift (n
     #expect(Planner.fill(note, with: [.init(title: "New", minutes: 20, source: "yesterday", why: "")]) == "## 🎯 Today's 3\n- [x] Already done\n- [ ] New · 20 min\n")
     #expect(Planner.fill("# no section", with: []) == nil)
 }
+
+@Test func aPlanThatIgnoresTheFocusIsRejected() {
+    let thu = Planner.Day(weekday: "Thu", focus: "DSA: 2 problems + 30 min CS core", budget: 90, options: Array(opts.dropFirst()))
+    let novaOnly = [Planner.Pick(title: "Read about intents", minutes: 35, source: Planner.guideName, why: "Fits DSA")]
+    #expect(Planner.checked(novaOnly, thu) == nil)
+    let withDSA = novaOnly + [Planner.Pick(title: "Solve Two Sum", minutes: 40, source: "⚔️ DSA Training Log", why: "")]
+    #expect(Planner.checked(withDSA, thu) == withDSA)
+}
