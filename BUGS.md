@@ -24,5 +24,10 @@ _None._
 - Right-click menu, clicking a study link and Save to note were not clicked in testing (the test tools can't click a Dock-less app); check them by hand.
 - He lives on the menu-bar screen only. With a second display to the right of it, the tucked tab's hidden part
   sits on that display's left edge.
+- Gifts are shown on the dock, not dropped on your window: the visit overlay never takes a click, so "click to keep it"
+  can't work there. Every gift goes straight into the Cabinet.
+- A Sunday letter you never open is offered once per app run; it's written when you open it (or by `-showLetter YES`).
+- Not clicked in testing: the Cabinet's gift and letter rows, the footer gift slot, Done → gift from a click (tested through
+  the phone page's Done instead), the window-closed drop (logic tested in VisitTests, not seen live).
 - During a visit his look reacts to your cursor up to 0.25 s late (it rides the 4×/s window check), and the look is
   the baked head snap: he doesn't aim at the cursor's side.

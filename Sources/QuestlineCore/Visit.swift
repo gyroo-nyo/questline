@@ -17,10 +17,29 @@ public struct VisitPlan: Sendable {
     public var leaveAt: Double?
     /// Seconds into the visit when he should vanish where he is (you switched apps or Spaces, or wanted his tab).
     public var glitchAt: Double?
+    /// Seconds into the visit when his window closed under him: he drops, flutters, catches himself and flies off.
+    public var droppedAt: Double?
     /// Seconds into the visit when your cursor came close: his one look-around happens then instead of later.
     public private(set) var lookAt: Double?
+    /// The one move he makes on the perch (a look around, or dropping a gift), and the idle loops before and after it.
+    public var beat = "headsnap"
+    public var rest = 2.0
+    /// How high his flight path bows (points). 0 for a straight line: up to the notch, an arc would leave the screen.
+    public var arc: CGFloat = 60
 
-    static let idleLoops = 2.0, turn = 0.6, glitchTime = 0.5
+    static let turn = 0.6, glitchTime = 0.5, fall: CGFloat = 24
+
+    /// How a visit is cut short.
+    public enum Exit: Sendable { case vanish, fly, drop }
+
+    /// Leave early: vanish where he is (always wins), fly off (his window moved) or drop (it closed under him).
+    /// Before he has landed, anything makes him vanish.
+    public mutating func leave(_ how: Exit, at e: Double) {
+        guard glitchAt == nil else { return }
+        if how == .vanish || e < glideIn { glitchAt = e; return }
+        guard leaveAt == nil, droppedAt == nil else { return }
+        if how == .fly { leaveAt = e } else { droppedAt = e }
+    }
 
     public init(moves: Moves, from: CGPoint, perch: CGPoint, to: CGPoint, speed: Double = 360) {
         self.moves = moves; self.from = from; self.perch = perch; self.to = to
@@ -39,11 +58,23 @@ public struct VisitPlan: Sendable {
 
     var perchStart: Double { glideIn + moves.length("land") }
 
+    var fullPerchEnd: Double { perchStart + moves.length("idle") * rest * 2 + moves.length(beat) }
+
+    /// When the drop starts, if his window closed while he was standing on it.
+    var dropStart: Double? {
+        guard let d = droppedAt else { return nil }
+        let s = max(d, perchStart)
+        return s < fullPerchEnd ? s : nil
+    }
+
     var perchEnd: Double {
-        let full = perchStart + moves.length("idle") * Self.idleLoops * 2 + moves.length("headsnap")
-        guard let l = leaveAt, l < full else { return full }
+        if let s = dropStart { return s + moves.length("startled") }
+        guard let l = leaveAt, l < fullPerchEnd else { return fullPerchEnd }
         return max(l, perchStart) + Self.turn
     }
+
+    /// Where he takes off from: the perch, or a little below it after a drop.
+    var liftOff: CGPoint { dropStart == nil ? perch : CGPoint(x: perch.x, y: perch.y - Self.fall) }
 
     /// The cursor is close to him on his perch (AppKit points).
     public func sees(_ cursor: CGPoint) -> Bool { Self.distance(cursor, CGPoint(x: perch.x, y: perch.y + 30)) < 120 }
@@ -52,7 +83,7 @@ public struct VisitPlan: Sendable {
     /// only shades, his outline doesn't move (measured), so there's no pop.
     public mutating func look(at e: Double) {
         let p = e - perchStart
-        guard lookAt == nil, leaveAt == nil, glitchAt == nil, p >= 0, p < moves.length("idle") * Self.idleLoops else { return }
+        guard lookAt == nil, leaveAt == nil, droppedAt == nil, glitchAt == nil, p >= 0, p < moves.length("idle") * rest else { return }
         lookAt = e
     }
 
@@ -64,36 +95,41 @@ public struct VisitPlan: Sendable {
             let at = calm.frame(g), p = (e - g) / Self.glitchTime
             return Frame(time: moves.time("glitch", at: p), at: at.at, facing: at.facing, done: p >= 1)
         }
-        let idle = moves.length("idle"), snap = moves.length("headsnap"), take = moves.length("takeoff")
+        let idle = moves.length("idle"), snap = moves.length(beat), take = moves.length("takeoff")
         let end = perchEnd
         if e < glideIn {
-            return Frame(time: moves.looping("glide", elapsed: e), at: Self.flight(from, perch, e / glideIn, arriving: true), facing: 0, done: false)
+            return Frame(time: moves.looping("glide", elapsed: e), at: Self.flight(from, perch, e / glideIn, arriving: true, arc: arc), facing: 0, done: false)
         }
         if e < perchStart {
             return Frame(time: moves.time("land", at: (e - glideIn) / moves.length("land")), at: perch, facing: 0, done: false)
         }
+        if let s = dropStart, e >= s, e < end {   // flutters as he falls, turning to fly off
+            let q = (e - s) / moves.length("startled")
+            return Frame(time: moves.time("startled", at: q), at: CGPoint(x: perch.x, y: perch.y - Self.fall * (1 - (1 - q) * (1 - q))),
+                         facing: Self.smooth(q), done: false)
+        }
         if e < end {
-            let p = e - perchStart, look = lookAt.map { $0 - perchStart } ?? idle * Self.idleLoops
+            let p = e - perchStart, look = lookAt.map { $0 - perchStart } ?? idle * rest
             let t = p < look ? moves.looping("idle", elapsed: p)
-                : p < look + snap ? moves.time("headsnap", at: (p - look) / snap)
+                : p < look + snap ? moves.time(beat, at: (p - look) / snap)
                 : moves.looping("idle", elapsed: p - look - snap)
             return Frame(time: t, at: perch, facing: Self.smooth((e - (end - Self.turn)) / Self.turn), done: false)
         }
         if e < end + take {
-            return Frame(time: moves.time("takeoff", at: (e - end) / take), at: perch, facing: 1, done: false)
+            return Frame(time: moves.time("takeoff", at: (e - end) / take), at: liftOff, facing: 1, done: false)
         }
         let g = e - end - take
-        return Frame(time: moves.looping("glide", elapsed: min(g, glideOut)), at: Self.flight(perch, to, g / glideOut, arriving: false),
+        return Frame(time: moves.looping("glide", elapsed: min(g, glideOut)), at: Self.flight(liftOff, to, g / glideOut, arriving: false, arc: arc),
                      facing: 1, done: g >= glideOut)
     }
 
     static func smooth(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
 
     /// A calm flight on a shallow arc: slows into the landing, eases out of the take-off.
-    static func flight(_ a: CGPoint, _ b: CGPoint, _ t: Double, arriving: Bool) -> CGPoint {
+    static func flight(_ a: CGPoint, _ b: CGPoint, _ t: Double, arriving: Bool, arc: CGFloat = 60) -> CGPoint {
         let u = min(max(t, 0), 1)
         let k = arriving ? 1 - (1 - u) * (1 - u) : u * u
-        let lift = CGFloat(min(60, distance(a, b) * 0.12) * sin(.pi * k))
+        let lift = min(arc, CGFloat(distance(a, b) * 0.12)) * CGFloat(sin(.pi * k))
         return CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k + lift)
     }
 }

@@ -146,3 +146,11 @@ private var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone
     #expect(Vault.headline("Note: short").rest == nil)          // head too short to stand alone
     #expect(Vault.headline("Solve 2 DSA problems").head == "Solve 2 DSA problems")
 }
+
+@Test func headlineMovesPlanTailsUnderTheTitle() {
+    let h = Vault.headline("Add a new intent like \"flip a coin\" · 35 min · 🤖 Nova Code Study Guide")
+    #expect(h.head == "Add a new intent like \"flip a coin\"")
+    #expect(h.rest == "35 min · 🤖 Nova Code Study Guide")
+    #expect(Vault.headline("Email Reliance Games (Pune): CV to jobs · 20 min").rest == "CV to jobs · 20 min")
+    #expect(Vault.headline(" · odd").head == " · odd")
+}

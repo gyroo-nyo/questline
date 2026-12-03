@@ -50,10 +50,17 @@ final class Visitor {
         return nil
     }
 
-    func start(on window: Window, perch: CGPoint, from tab: CGPoint) {
-        guard !busy else { return }
+    /// Flies out to `perch` and back. `beat` is his one move there (a look around, or dropping a gift). With no window
+    /// it's the hand-off to Nova: he glides up to the notch and vanishes into it. Returns the seconds until he arrives.
+    @discardableResult
+    func start(on window: Window?, perch: CGPoint, from tab: CGPoint, beat: String = "headsnap") -> Double? {
+        guard !busy else { return nil }
         busy = true; target = window
-        driver.begin(VisitPlan(moves: driver.moves, from: tab, perch: perch, to: tab))
+        var plan = VisitPlan(moves: driver.moves, from: tab, perch: perch, to: tab)
+        plan.beat = beat
+        if beat == "dropgift" { plan.rest = 1 }
+        if window == nil { plan.glitchAt = plan.glideIn; plan.arc = 0 }
+        driver.begin(plan)
         view.delegate = driver; view.isPlaying = true; view.rendersContinuously = true
         panel.orderFrontRegardless()
         watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -61,15 +68,16 @@ final class Visitor {
         }
         // Whatever happens, the overlay is gone within 40 s (a visit is about 20).
         DispatchQueue.main.asyncAfter(deadline: .now() + 40) { [weak self] in if self?.busy == true { self?.end() } }
+        return plan.glideIn
     }
 
-    /// Leave now: vanish where he is (`glitch`), or turn and fly off (his window moved).
-    func interrupt(glitch: Bool) {
+    /// Leave now: vanish where he is, fly off (his window moved) or drop (it closed under him).
+    func interrupt(_ how: VisitPlan.Exit) {
         guard busy else { return }
-        driver.interrupt(glitch: glitch)
+        driver.interrupt(how)
     }
 
-    /// Don't shake the perch: switching apps makes him vanish; moving or closing his window sends him off.
+    /// Don't shake the perch: switching apps makes him vanish; moving his window sends him off; closing it drops him.
     private func check() {
         guard let t = target else { return }
         driver.cursor(NSEvent.mouseLocation)   // he sees you: your cursor close by brings his look forward
@@ -80,7 +88,7 @@ final class Visitor {
         if ProcessInfo.processInfo.environment["QUESTLINE_VISIT"] == "1" {
             FileHandle.standardError.write(Data("visit: leaving, \(why) (front pid \(front), window \(now.map { "\($0.number) \($0.frame)" } ?? "none"))\n".utf8))
         }
-        interrupt(glitch: why != "window moved")
+        interrupt(why == "app switched" ? .vanish : why == "window moved" ? .fly : .drop)
     }
 
     /// The one way a visit ends: overlay hidden, drawing stopped, everything unblocked.
@@ -112,11 +120,10 @@ final class VisitDriver: NSObject, SCNSceneRendererDelegate, @unchecked Sendable
 
     func begin(_ p: VisitPlan) { lock.withLock { plan = p; start = CACurrentMediaTime(); finished = false } }
 
-    func interrupt(glitch: Bool) {
+    func interrupt(_ how: VisitPlan.Exit) {
         lock.withLock {
-            guard var p = plan, p.glitchAt == nil else { return }
-            let e = CACurrentMediaTime() - start
-            if glitch || e < p.glideIn { p.glitchAt = e } else if p.leaveAt == nil { p.leaveAt = e }
+            guard var p = plan else { return }
+            p.leave(how, at: CACurrentMediaTime() - start)
             plan = p
         }
     }
@@ -141,6 +148,7 @@ final class VisitDriver: NSObject, SCNSceneRendererDelegate, @unchecked Sendable
         renderer.sceneTime = f.time
         overlay.orient.simdOrientation = simd_slerp(overlay.left, overlay.right, Float(f.facing))
         overlay.mover.simdPosition = SIMD3(Float(f.at.x - origin.x), Float(f.at.y - origin.y) + overlay.feet, 0)
+        overlay.mover.isHidden = f.done   // gone the moment it ends, even if hiding the panel waits on a busy main thread
         if report { onDone() }
     }
 }

@@ -119,9 +119,17 @@ public enum Vault {
     /// `[text](https://…)` links written in a quest line, in order.
     /// Card display only: "Do X (where): details" -> ("Do X (where)", "details"). Done still uses the full title.
     public static func headline(_ title: String) -> (head: String, rest: String?) {
-        guard let r = title.range(of: ": "), title.distance(from: title.startIndex, to: r.lowerBound) >= 12 else { return (title, nil) }
-        let rest = title[r.upperBound...].trimmingCharacters(in: .whitespaces)
-        return (String(title[..<r.lowerBound]), rest.isEmpty ? nil : rest)
+        // " · 35 min · guide" tails from plan lines go under the title too.
+        let parts = title.components(separatedBy: " · "), first = parts[0]
+        guard !first.trimmingCharacters(in: .whitespaces).isEmpty else { return (title, nil) }
+        var head = first, rest: [String] = []
+        if let r = first.range(of: ": "), first.distance(from: first.startIndex, to: r.lowerBound) >= 12 {
+            head = String(first[..<r.lowerBound])
+            let x = first[r.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !x.isEmpty { rest.append(x) }
+        }
+        rest += parts.dropFirst().filter { !$0.isEmpty }
+        return (head, rest.isEmpty ? nil : rest.joined(separator: " · "))
     }
 
     public static func links(in line: String) -> [StudyLink] {

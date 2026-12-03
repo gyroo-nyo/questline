@@ -8,8 +8,8 @@ Nova, in the notch, is the guide's hands: it shows the objective and opens the s
 the desk it's "what do I even do now?" and then the game or Zen wins.
 
 **The rule:** open it, see one next move, start in under 10 seconds.
-**The promise (owner, 2026-11-26):** "the only thing I have to do is study." Kaze plans,
-finds the material, and Nova opens it. Not an average app: Kaze lives on the screen.
+**The promise (owner, 2026-11-26):** "the only thing I have to do is study." Rook plans,
+finds the material, and Nova opens it. Not an average app: Rook lives on the screen.
 
 ---
 
@@ -24,13 +24,12 @@ a satchel with one red-sealed message. Mysterious, few words, argues once then l
 Art: Gemini concept sheet, cut out per pose (design/rook-art). Sheet: design/rook-sheet.html.
 Sample: "Third video. I counted." (Kaze the fox was the first pick, replaced.)
 
-**Kaze roams.** He lives on your screen, not in a window:
-- walks along the top edge of the window you're in, sits on it, hops between windows
-- naps on the Dock when nothing's due; curls up and hides while you're gaming or in
-  full screen (never in your way)
-- click Kaze: the quest card pops out of his scarf
-- reacts: stretches when you finish a quest, side-eyes when you open YouTube mid-quest
-- click-through everywhere except Kaze himself, so he never blocks a click
+**Rook lives on your Mac** (3D crow, SceneKit, every move baked in Blender: design/rook-art/v2):
+- tucked into the right screen edge as a thin crimson line; hover or click and his tab slides out
+- now and then he glides over to the window you're in, lands on its top edge, looks around and leaves; comes close with
+  the cursor and he looks at you. Drag the window and he takes off; close it and he drops, flutters, catches himself
+- gone in full screen and quiet while you game; clicks pass through everything but his tab
+- Done: the red seal stamps, a few of his feathers drift down, and sometimes he brings a gift (see the Cabinet below)
 
 **Nova (existing):** the hands. Lives in the notch, never plans.
 
@@ -79,7 +78,7 @@ Every quest comes with the 2–3 best things to study from, already picked:
   with tests. A change isn't done until the tests pass.
 - CI on GitHub runs the tests on every push.
 - Before calling anything done, Claude runs the app and looks at it (screenshots of
-  Kaze on screen), not only the tests.
+  Rook on screen), not only the tests.
 - Every bug found gets a test first, then the fix, so it can't come back.
 - One `BUGS.md` list. Nothing new gets built while a known bug is open.
 
@@ -130,6 +129,18 @@ Every quest comes with the 2–3 best things to study from, already picked:
    more go first. The report names your best hour. Left out: the weekly Claude review.
 6. **Phone page.** DONE 2026-11-30: right-click Rook → Phone page (off by default). Opens a QR code; the phone
    page shows the next quest with a Done button, on your Wi-Fi only, and every request needs a secret token.
+7. **The companion moments.** DONE 2026-12-03 (design/companion.html):
+   - feathers drift down from where he stands when you finish a quest
+   - **gifts**: the last quest of the day always earns one, any other Done sometimes (once a day, at most two a day),
+     rare ones for milestones (10 DSA quests, 5 in a day, 7 days you showed up). He bows and drops it into the dock's
+     footer slot; everything goes in **Rook's Cabinet** (right-click → Cabinet…), 15 gifts in all
+   - **the Sunday letter**: Sunday from 7 pm he offers a sealed letter: the week's numbers from the done log and proof,
+     one line about you, the gifts. Break the seal to read it; it's filed in the Cabinet
+   - **over to Nova**: "start it" sends him flying from his tab into the notch; the study links open as he goes in
+   - a window closed under him: he drops, flutters and flies off instead of glitching out
+   Left out: gifts landing on your window (the overlay can't take a click), feathers settling on window edges,
+   the 40-gift set (15 now), the objective always in Nova's notch and Rook × Nova banter (Nova work), the weekly
+   Claude review (the Sunday mission and letter cover it).
 
 Left out on purpose: streaks that guilt-trip, notifications every hour, social feeds,
 badges for nothing.

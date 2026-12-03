@@ -37,6 +37,7 @@ struct RookView: View {
         }
         .frame(width: size.width, height: size.height)
         .onChange(of: model.cheer) { if !model.reduceMotion { Self.rig?.driver.play("hop") } }
+        .onChange(of: model.giftDrop) { if !model.reduceMotion { Self.rig?.driver.play("dropgift") } }
         .onChange(of: model.cardOpen) { _, open in if open && !model.reduceMotion { Self.rig?.driver.play("headsnap") } }
         .onChange(of: model.glitchStart) { _, start in Self.rig?.driver.glitch(since: start) }
         .contentShape(Rectangle())
@@ -141,7 +142,7 @@ struct DockView: View {
 
 /// The sealed message: the one next move and three answers.
 struct CardView: View {
-    enum Action { case done, skip, later, saveReport, takePlan, notNow, swap(Int), swapQuest }
+    enum Action { case done, skip, later, saveReport, takePlan, notNow, swap(Int), swapQuest, cabinet }
     @ObservedObject var model: Model
     let act: (Action) -> Void
     let openLink: (StudyLink) -> Void
@@ -157,7 +158,8 @@ struct CardView: View {
 
     var body: some View {
         Group {
-            if let r = model.report { reportBody(r) } else { questBody }
+            if let l = model.letter { LetterBody(letter: l, still: still, close: { act(.later) }, cabinet: { act(.cabinet) }) }
+            else if let r = model.report { reportBody(r) } else { questBody }
         }
         // Unfolds out of the edge thread like a coat opening; folds back faster than it opened.
         .scaleEffect(x: shown || still ? 1 : 0.35, y: shown || still ? 1 : 0.97, anchor: .trailing)
@@ -243,6 +245,7 @@ struct CardView: View {
         .padding(20)
         .frame(width: Self.width, alignment: .topLeading)
         .glass(Self.shape)
+        .overlay { if !still { FeatherFall(trigger: model.cheer) } }   // from where he stands on the top edge
     }
 
     /// His plan for today: the picks, why each, who planned it. Nothing is written until Take it.
@@ -310,7 +313,12 @@ struct CardView: View {
             }
             HStack(spacing: 6) {
                 if !model.today.quests.isEmpty {
-                    Button { act(.done) } label: { Label(model.unproven == model.today.quests.first?.title ? "Done anyway" : "Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                    Button { act(.done) } label: {
+                        Group {   // no tick on "Done anyway": it has to fit beside Later, Skip and Swap
+                            if model.unproven == model.today.quests.first?.title { Text("Done anyway") } else { Label("Done", systemImage: "checkmark") }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                         .buttonStyle(Pill(prominent: true))
                 }
                 Button(model.today.quests.isEmpty ? "Close" : "Later") { act(.later) }.buttonStyle(Pill())
@@ -350,7 +358,7 @@ struct CardView: View {
         HStack(spacing: 10) {
             Image(systemName: done ? "checkmark" : "circle").font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(done ? AnyShapeStyle(Palette.ember) : AnyShapeStyle(.white.opacity(0.3)))
-            Text(title).font(.system(size: 13)).lineLimit(1).strikethrough(done)
+            Text(Vault.headline(title).head).font(.system(size: 13)).lineLimit(1).strikethrough(done)
                 .foregroundStyle(.white.opacity(done ? 0.45 : 0.88))
             Spacer(minLength: 0)
         }
@@ -361,12 +369,24 @@ struct CardView: View {
     }
 
     private var footer: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 24) {
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
             stat("\(done)", "done today")
             if let h = model.bestHour { stat(h, "your best hour") }
             if let x = model.xp { stat(x, "XP from proof") }
             Spacer(minLength: 0)
+            if let g = model.gift {   // today's gift; opens the Cabinet
+                Button { act(.cabinet) } label: {
+                    GiftIcon(gift: g, size: 15)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(g.rare ? Color(red: 0.79, green: 0.64, blue: 0.30).opacity(0.7) : .white.opacity(0.1), lineWidth: 1))
+                }
+                .buttonStyle(Press())
+                .transition(still ? .opacity : .move(edge: .top).combined(with: .opacity))
+                .help("\(g.name): open the Cabinet")
+                .accessibilityLabel("Gift: \(g.name). Open the Cabinet")
+            }
         }
+        .animation(still ? nil : .easeOut(duration: 0.5), value: model.gift?.id)
         .padding(.top, 12)
         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
     }
@@ -374,8 +394,9 @@ struct CardView: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value).font(.system(size: 15, weight: .semibold)).contentTransition(.numericText())
-            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
         }
+        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 
@@ -538,7 +559,8 @@ struct Pill: ButtonStyle {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
             .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 14).frame(height: 30)
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .padding(.horizontal, 12).frame(height: 30)
             .background(Capsule().fill(prominent
                 ? AnyShapeStyle(LinearGradient(colors: [Palette.ember, Palette.crimson], startPoint: .top, endPoint: .bottom))
                 : AnyShapeStyle(Color.white.opacity(configuration.isPressed ? 0.16 : 0.10))))

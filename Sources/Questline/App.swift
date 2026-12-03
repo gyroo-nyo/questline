@@ -41,8 +41,7 @@ final class ClickHost<V: View>: NSHostingView<V> {
 enum SingleInstance {
     nonisolated(unsafe) static var fd: Int32 = -1
     static func acquire() -> Bool {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Questline")
+        let dir = AppDelegate.support
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fd = open(dir.appendingPathComponent("running.lock").path, O_CREAT | O_RDWR, 0o644)
         return fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0
@@ -82,6 +81,11 @@ final class Model: ObservableObject {
     @Published var draftWeek = false
     /// The task Rook found no proof for: the next Done on it ticks anyway (logged "no proof").
     @Published var unproven: String?
+    /// The gift he brought today (the dock's footer slot), and a counter that plays his drop on the dock.
+    @Published var gift: Gift?
+    @Published var giftDrop = 0
+    /// When set, the card is this Sunday letter.
+    @Published var letter: Cabinet.Letter?
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -103,11 +107,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var checkingLinks = false
     var doneLog = DoneLog()
     var doneLogFile: URL { supportDir.appendingPathComponent("done-log.json") }
-    /// The bubble offering the report was the last thing he said (so clicking it opens the report).
+    /// The bubble offering the report (or the Sunday letter) was the last thing he said: clicking it opens that.
     var bubbleOffersReport = false
+    var bubbleOffersLetter = false
+    var letterOfferedFor: String?
+    /// Every gift he brought and every Sunday letter (gifts.json); shown in the Cabinet window.
+    var cabinet = Cabinet()
+    var cabinetWindow: NSWindow?
     var reportOfferedFor: String?
-    let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Questline")
+    let supportDir = AppDelegate.support
+    /// Application Support/Questline; QUESTLINE_SUPPORT points test runs elsewhere so they never touch your real logs.
+    nonisolated static var support: URL {
+        ProcessInfo.processInfo.environment["QUESTLINE_SUPPORT"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Questline")
+    }
     var cacheFile: URL { supportDir.appendingPathComponent("links.json") }
     /// The tab is slid out (else only the sliver shows).
     var isOut = false
@@ -168,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.visitor?.interrupt(glitch: true) }
+            MainActor.assumeIsolated { self.visitor?.interrupt(.vanish) }
         }
         if visitTest { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.visitMaybe() } }
         cardPanel.contentView = ClickHost(rootView: CardView(model: model, act: { [weak self] in self?.handle($0) },
@@ -183,6 +196,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         bubblePanel.contentView = ClickHost(rootView: BubbleView(model: model, onTap: { [weak self] in self?.bubbleTapped() }))
         doneLog = load("done-log.json") ?? DoneLog()
+        cabinet = load("gifts.json") ?? Cabinet()
+        model.gift = todaysGift()
+        NotificationCenter.default.addObserver(forName: .questlineCardResized, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.fitCard() }
+        }
+        // Test hooks: -showCabinet YES, -showLetter YES, -handOff YES (QUESTLINE_GIFT=1 makes every Done lucky).
+        let hook = { (k: String, run: @escaping () -> Void) in
+            if UserDefaults.standard.bool(forKey: k) { DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: run) }
+        }
+        hook("showCabinet") { self.showCabinet() }
+        hook("showLetter") { self.showLetter() }
+        hook("handOff") { _ = self.handOff() }
         aiLinks = load("ai-links.json") ?? [:]
         habits = load("habits.json") ?? Habits()
         activity = load("activity.json") ?? Activity()
@@ -230,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func slide(out: Bool, animated: Bool = true) {
         guard let screen = NSScreen.screens.first else { return }   // the menu-bar screen
-        if out, visitor?.busy == true { visitor?.interrupt(glitch: true) }   // you want his tab: the visiting Rook vanishes
+        if out, visitor?.busy == true { visitor?.interrupt(.vanish) }   // you want his tab: the visiting Rook vanishes
         let wasOut = isOut
         isOut = out
         model.shown = out
@@ -255,6 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func toggleCard() {
         if model.cardOpen { return close() }
         model.report = nil
+        model.letter = nil
+        model.gift = todaysGift()
         model.unproven = nil
         model.today = readToday()   // re-read every time: you may have edited the note
         model.say = line(model.today.quests.isEmpty ? .empty : Lines.greeting(hour: Calendar.current.component(.hour, from: Date())))
@@ -281,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func close() {
         model.cardOpen = false   // the card plays its exit, then the panel goes
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            if !self.model.cardOpen { self.cardPanel.orderOut(nil); self.model.report = nil }
+            if !self.model.cardOpen { self.cardPanel.orderOut(nil); self.model.report = nil; self.model.letter = nil }
         }
         settle()
     }
@@ -298,8 +325,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             swapPick(i)
         case .swapQuest:
             swapQuest()
+        case .cabinet:
+            showCabinet()
         case .later:
-            let wasReport = model.report != nil
+            let wasReport = model.report != nil || model.letter != nil
             close()
             if !wasReport { speak(line(.later)) }
         case .skip:
@@ -347,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.today = readToday()
                 model.say = line(model.today.quests.isEmpty ? .doneLast : .done)
                 refreshLinks()
+                bring(after: q.title, last: model.today.quests.isEmpty)
             } else {
                 model.say = "That line changed in the note. I left it alone."
                 model.today = readToday()
@@ -390,7 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.cardOpen { model.today = readToday() }   // you may tick things in Obsidian
         writeNow()
         // He keeps quiet while you're gaming (Nova knows): never in your way.
-        if novaLeisure != "gaming", !offerReport() { remark(gap: 300) }
+        if novaLeisure != "gaming", !offerLetter(), !offerReport() { remark(gap: 300) }
     }
 
     /// Today's quests from the vault, with what you skipped today at the back.
@@ -426,9 +456,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch url.host {
             case "start":
                 guard let q = model.today.quests.first else { speak(line(.empty)); continue }
-                if !model.cardOpen { toggleCard() }
                 habits.start(q.title, at: Date()); save(habits, "habits.json")
-                model.links.forEach(openInBrowser)
+                if model.cardOpen || !handOff() {   // no flight: the card opens instead
+                    if !model.cardOpen { toggleCard() }
+                    model.links.forEach(openInBrowser)
+                }
             case "done", "skip":
                 let wasOpen = model.cardOpen
                 handle(url.host == "done" ? .done : .skip)
@@ -478,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard visible, !model.cardOpen else { return }
         model.bubble = text
         bubbleOffersReport = false
+        bubbleOffersLetter = false
         bubbleToken += 1
         let token = bubbleToken
         slide(out: true)
@@ -510,6 +543,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(withTitle: model.cardOpen ? "Hide message" : "Show message", action: #selector(menuToggleCard), keyEquivalent: "").target = self
         m.addItem(brainMenu())
         m.addItem(withTitle: "End the day…", action: #selector(menuReport), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Cabinet…", action: #selector(menuCabinet), keyEquivalent: "").target = self
         let ph = m.addItem(withTitle: "Phone page", action: #selector(togglePhone), keyEquivalent: "")
         ph.target = self
         ph.state = phone != nil ? .on : .off
@@ -525,6 +559,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func menuToggleCard() { toggleCard() }
     @objc func menuReport() { showReport() }
+    @objc func menuCabinet() { showCabinet() }
     @objc func togglePhone() { setPhone(on: phone == nil) }
     @objc func quit() { NSApp.terminate(nil) }
 
@@ -688,8 +723,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if model.report != nil, model.reportDate == day { model.report?.xp = XP.line(proof); fitCard() }
         }
         model.links = []
+        model.letter = nil
         model.say = line(r.done.isEmpty ? .reportQuiet : .reportGood)
         reportOfferedFor = Self.dayKey(day)
+        openCard()
+    }
+
+    /// Opens the dock on whatever the model holds (report or letter).
+    func openCard() {
         fitCard()
         model.cardOpen = true
         hideBubble()
@@ -733,7 +774,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Problems accepted on LeetCode that day, from the public profile (QUESTLINE_LEETCODE overrides the username).
-    nonisolated static func solves(on day: Date) async -> Int {
+    nonisolated static func solves(on day: Date) async -> Int { await solves(on: [day]) }
+
+    /// One fetch of your recent solves, counted for each of `days`.
+    nonisolated static func solves(on days: [Date]) async -> Int {
         let user = ProcessInfo.processInfo.environment["QUESTLINE_LEETCODE"] ?? "Gyr00"
         var req = URLRequest(url: URL(string: "https://leetcode.com/graphql")!, timeoutInterval: 12)
         req.httpMethod = "POST"
@@ -741,7 +785,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         req.httpBody = try? JSONSerialization.data(withJSONObject: [
             "query": "query($u:String!){recentAcSubmissionList(username:$u,limit:20){titleSlug timestamp}}", "variables": ["u": user]])
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return 0 }
-        return XP.solves(leetcode: data, on: day)
+        return days.map { XP.solves(leetcode: data, on: $0) }.reduce(0, +)
     }
 
     // MARK: the phone page
@@ -821,7 +865,103 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
     }
 
-    func bubbleTapped() { bubbleOffersReport ? showReport() : toggleCard() }
+    func bubbleTapped() { bubbleOffersLetter ? showLetter() : bubbleOffersReport ? showReport() : toggleCard() }
+
+    // MARK: gifts, the Cabinet, the Sunday letter, the hand-off to Nova
+
+    /// The latest gift found today, for the dock's footer slot.
+    func todaysGift() -> Gift? {
+        cabinet.gifts.last { Calendar.current.isDateInToday($0.at) }.flatMap { Gifts.gift($0.id) }
+    }
+
+    /// After a Done: maybe a gift. It goes straight into the Cabinet; on the dock he bows and drops it into the slot.
+    func bring(after title: String, last: Bool) {
+        let now = Date(), lucky = ProcessInfo.processInfo.environment["QUESTLINE_GIFT"] == "1"
+        guard let g = Gifts.earn(cabinet: cabinet, log: doneLog, lastOfDay: last, now: now,
+                                 chance: lucky ? 0 : .random(in: 0..<1), pick: .random(in: 0..<1)) else { return }
+        cabinet.gifts.append(.init(id: g.id, at: now, note: last ? "after your last quest" : "after " + Vault.headline(title).head))
+        save(cabinet, "gifts.json")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {   // after the seal stamps
+            self.model.giftDrop += 1
+            self.model.gift = g
+            if self.model.cardOpen, self.model.report == nil, self.model.letter == nil {
+                self.model.say = "\(g.name). \(g.line)"
+                self.fitCard()
+            } else {
+                self.speak("Left you something. \(g.name).")
+            }
+        }
+    }
+
+    func showCabinet() {
+        let first = model.letter.map { "letter:" + $0.week }
+        if model.letter != nil { close() }
+        let w = cabinetWindow ?? {
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 460), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "Rook's Cabinet"
+            w.titlebarAppearsTransparent = true
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = NSColor(red: 0.086, green: 0.094, blue: 0.122, alpha: 1)
+            w.isReleasedWhenClosed = false
+            w.center()
+            cabinetWindow = w
+            return w
+        }()
+        w.contentView = NSHostingView(rootView: CabinetView(cabinet: cabinet, first: first))   // fresh: what's in it now
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    /// Sunday from 7 pm, once a week: he offers the letter. Returns true if he did.
+    func offerLetter() -> Bool {
+        let week = SundayLetter.weekName(Date())
+        guard SundayLetter.isDue(now: Date(), cabinet: cabinet), letterOfferedFor != week, visible, !model.cardOpen,
+              model.glitchStart == nil else { return false }
+        letterOfferedFor = week
+        speak("A letter for you. Sealed.")
+        bubbleOffersLetter = true
+        return true
+    }
+
+    /// Writes this week's letter from the log and proof (commits, solves, Xcode time since Monday), files it in the
+    /// Cabinet and shows it sealed on the dock.
+    func showLetter() {
+        let now = Date(), start = SundayLetter.monday(now)
+        let days = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }.filter { $0 <= now }
+        let xcode = Int(days.compactMap { activity.days[Self.dayKey($0)]?.xcode }.reduce(0, +) / 60)
+        Task {
+            var commits = 0
+            for d in days { commits += await Self.commits(on: d) }
+            let proof = Proof(commits: commits, solves: await Self.solves(on: days), xcodeMinutes: xcode)
+            let letter = SundayLetter.make(log: doneLog, proof: proof, cabinet: cabinet, now: now)
+            cabinet.letters.removeAll { $0.week == letter.week }
+            cabinet.letters.append(letter)
+            save(cabinet, "gifts.json")
+            letterOfferedFor = letter.week
+            model.report = nil
+            model.links = []
+            model.letter = letter
+            openCard()
+        }
+    }
+
+    /// Over to Nova ("start it"): he glides up into the notch with the sealed message and is gone;
+    /// the quest's study links open as he arrives. False when he can't fly now (the caller opens the card instead).
+    func handOff() -> Bool {
+        guard let visitor, !visitor.busy, !model.reduceMotion, let screen = NSScreen.screens.first else { return false }
+        model.today = readToday()
+        refreshLinks()
+        let links = model.links, v = screen.visibleFrame
+        let tab = Dock.origin(visible: v, tab: tabSize, out: false)
+        // He flies in a straight line into the notch and out past the top edge (no landing pose, no pop). The end point
+        // is set so his body (it rides above his feet while gliding) crosses the top-centre of the screen.
+        let from = CGPoint(x: v.maxX + 60, y: tab.y + 20), end = screen.frame.maxY + 20, mid = v.maxY - Visitor.height * 0.4
+        let x = from.x + (screen.frame.midX - from.x) * (end - from.y) / max(1, mid - from.y)
+        guard let arrive = visitor.start(on: nil, perch: CGPoint(x: x, y: end), from: from) else { return false }
+        lastVisit = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + arrive) { links.forEach(self.openInBrowser) }
+        return true
+    }
 
     static func dayKey(_ d: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
