@@ -202,7 +202,8 @@ public enum Planner {
         func box(_ l: String) -> Bool { l.trimmingCharacters(in: .whitespaces).hasPrefix("- [") }
         let first = body.firstIndex(where: box) ?? 0   // the list goes where the old one was (after a "> Week 1" line)
         let kept = body.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- [x]") }
-        lines.replaceSubrange((h + 1)..<end, with: body[..<first].filter { !box($0) } + kept + picks.map(line) + body[first...].filter { !box($0) })
+        let fresh = picks.filter { p in !kept.contains { $0.contains(p.title) } }   // already ticked today: not added again
+        lines.replaceSubrange((h + 1)..<end, with: body[..<first].filter { !box($0) } + kept + fresh.map(line) + body[first...].filter { !box($0) })
         return lines.joined(separator: "\n")
     }
 

@@ -122,11 +122,25 @@ extension AppDelegate {
         guard !model.planning else { return }
         model.planning = true
         model.draft = nil
-        let brain = Brain.chosen, vault = vault, habits = habits, file = draftFile
+        let brain = Brain.chosen, vault = vault, habits = habits, file = draftFile, monday = nextMonday
         Task.detached {
-            let plan = week ? Planner.week(vault: vault) : Planner.day(vault: vault, date: Date(), estimate: { habits.estimate(AppDelegate.topicKey($0)) })
+            let plan = week ? Planner.week(vault: vault, monday: monday) : Planner.day(vault: vault, date: Date(), estimate: { habits.estimate(AppDelegate.topicKey($0)) })
             guard !plan.options.isEmpty else {
                 await MainActor.run { self.model.planning = false }
+                return
+            }
+            // A week already planned in Rook's Route is given as it is: no model, no reshuffle.
+            if week, plan.options.allSatisfy({ $0.source == Planner.routeName }) {
+                let picks = plan.options.map { Planner.Pick(title: $0.title, minutes: $0.minutes, source: $0.source, why: "planned in your route") }
+                await MainActor.run {
+                    self.model.planning = false
+                    self.save(PlanDraft(day: day, by: "your 3-week route", picks: picks, options: plan.options), file)
+                    guard self.model.cardOpen, self.model.report == nil, self.model.draftWeek == week else { return }
+                    self.model.draft = picks
+                    self.model.draftBy = "your 3-week route"
+                    self.fitCard()
+                    self.placeCard()
+                }
                 return
             }
             let prompt = week ? Planner.weekPrompt(plan) : Planner.prompt(plan)
@@ -161,6 +175,7 @@ extension AppDelegate {
         } catch {
             return speak("I couldn't write your note: \(error.localizedDescription)")
         }
+        if var d: PlanDraft = load(draftFile) { d.dismissed = true; save(d, draftFile) }   // taken: never offered again today
         model.draft = nil
         model.today = readToday()
         model.say = "It's in your note. Start with the first."
@@ -191,7 +206,7 @@ extension AppDelegate {
     func swapPick(_ i: Int) {
         guard var d: PlanDraft = load(draftFile), let picks = model.draft else { return }
         // Drafts saved before Swap existed have no options: read them from the vault now.
-        let options = d.options ?? (model.draftWeek ? Planner.week(vault: vault)
+        let options = d.options ?? (model.draftWeek ? Planner.week(vault: vault, monday: nextMonday)
             : Planner.day(vault: vault, date: Date(), estimate: { self.habits.estimate(Self.topicKey($0)) })).options
         d.options = options
         guard let swapped = Planner.swap(picks, at: i, options: options) else {

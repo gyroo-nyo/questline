@@ -22,8 +22,36 @@ extension Planner {
         return out
     }
 
-    /// Everything the week plan needs, read from the vault. Budget = the weekly hours your hub says (~15 h).
-    public static func week(vault: URL) -> Day {
+    public static let routeName = "🗺️ Rook's Route"
+
+    /// The open items planned for the week starting `monday` in Rook's Route ("## Week of 7 Dec 2026", then
+    /// "- [ ] goal · ~4 h" lines). The hours are optional (3 h when missing).
+    public static func route(_ text: String, monday: Date, calendar: Calendar = .current) -> [Option] {
+        let heading = "## Week of " + weekLabel(monday, calendar: calendar)
+        var inWeek = false, out: [Option] = []
+        for raw in text.components(separatedBy: "\n") {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("## ") { inWeek = t == heading; continue }
+            guard inWeek, t.hasPrefix("- [ ]") else { continue }
+            var parts = Vault.clean(String(t.dropFirst(5))).components(separatedBy: " · ")
+            var minutes = 180
+            if let last = parts.last, parts.count > 1, last.hasPrefix("~"), last.hasSuffix(" h"),
+               let h = Double(last.dropFirst().dropLast(2).trimmingCharacters(in: .whitespaces)) {
+                minutes = Int(h * 60); parts.removeLast()
+            }
+            out.append(Option(title: parts.joined(separator: " · "), minutes: minutes, source: routeName))
+        }
+        return out
+    }
+
+    /// Everything the week plan needs, read from the vault. When Rook's Route has that week planned, it is the plan;
+    /// otherwise the options come from your notes. Budget = the weekly hours your hub says (~15 h).
+    public static func week(vault: URL, monday: Date) -> Day {
+        let routeText = FileManager.default.enumerator(at: vault, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?
+            .compactMap { $0 as? URL }.first { $0.lastPathComponent == routeName + ".md" }
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        let planned = routeText.map { route($0, monday: monday) } ?? []
+        if !planned.isEmpty { return Day(weekday: "next week", focus: nil, budget: 900, options: planned) }
         let hub = (try? String(contentsOf: vault.appendingPathComponent(Vault.todayFile), encoding: .utf8)) ?? ""
         let open = Vault.unchecked(in: hub, section: missionSection).map { Vault.clean(String($0.trimmingCharacters(in: .whitespaces).dropFirst(5))) }
         let guide = FileManager.default.enumerator(at: vault, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?

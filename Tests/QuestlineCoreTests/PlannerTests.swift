@@ -121,3 +121,30 @@ private let wed = Planner.Day(weekday: "Wed", focus: "Understand Nova / Swift (n
     let out = try #require(Planner.newMission(hub, with: Array(picks.prefix(2)), starting: monday, calendar: cal))
     #expect(out == "# 🏠\n## ⚡ THIS WEEK'S MISSION\n> Week 2 · from 7 Dec 2026 · rewrite every Sunday\n\n- [x] Pin Nova\n- [ ] Ship Nova 1.1\n- [ ] Finish Nova Stage 2 (2 questions left) ([[🤖 Nova Code Study Guide]])\n\n---\n## 📅 WHAT EACH DAY IS FOR\n")
 }
+
+@Test func takingTheSameRouteAgainDoesNotDuplicateTickedTasks() {
+    let note = "# Thu\n\n## 🎯 Today's 3\n- [x] Read about intents · 35 min · [[🤖 Nova Code Study Guide]]\n\n## 🔁 Every day\n"
+    let picks = [Planner.Pick(title: "Read about intents", minutes: 35, source: "🤖 Nova Code Study Guide", why: ""),
+                 Planner.Pick(title: "Flip a coin intent", minutes: 35, source: "🤖 Nova Code Study Guide", why: "")]
+    let out = Planner.fill(note, with: picks)!
+    #expect(out.components(separatedBy: "Read about intents").count == 2)    // once, still ticked
+    #expect(out.contains("- [ ] Flip a coin intent"))
+}
+
+@Test func routeGivesThatWeeksOpenItems() {
+    var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+    let mon = c.date(from: DateComponents(year: 2026, month: 12, day: 7))!
+    let text = """
+    ## Week of 30 Nov 2026
+    - [ ] Old thing · ~2 h
+    ## Week of 7 Dec 2026
+    - [ ] Nova Stage 2: the ears · ~4 h
+    - [x] Already done · ~1 h
+    - [ ] Send 5 applications
+    ## Week of 14 Dec 2026
+    - [ ] Later thing · ~3 h
+    """
+    let r = Planner.route(text, monday: mon, calendar: c)
+    #expect(r.map(\.title) == ["Nova Stage 2: the ears", "Send 5 applications"])
+    #expect(r.map(\.minutes) == [240, 180])
+}
