@@ -78,7 +78,12 @@ enum RookScene {
         var prev: SCNVector4?
         k.values = values.map { v in
             var q = v.scnVector4Value
-            if let p = prev, p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w < 0 { q = SCNVector4(-q.x, -q.y, -q.z, -q.w) }
+            if let p = prev {
+                // Split up: one long sum timed out the type checker on CI's Xcode.
+                let xy: CGFloat = p.x * q.x + p.y * q.y
+                let zw: CGFloat = p.z * q.z + p.w * q.w
+                if xy + zw < 0 { q = SCNVector4(-q.x, -q.y, -q.z, -q.w) }
+            }
             prev = q
             return NSValue(scnVector4: q)
         }
